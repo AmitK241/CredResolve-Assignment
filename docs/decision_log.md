@@ -197,3 +197,22 @@ returned and audited). Trade-off: weaker on paraphrase; mitigated by the agent i
 vector index becomes worth it at thousands of documents or for multilingual input. Only `docs/knowledge/` is
 indexed (business knowledge), not engineering docs like this log, so the agent is not distracted by
 documentation about itself.
+
+---
+
+## D-008 — Model selection (verified, not assumed)
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+Models available to the project key on 2026-12-13 that are chat models: `openai/gpt-oss-120b`, `openai/gpt-oss-20b`,
+`qwen/qwen3.8-27b` (plus speech, guard and small models not suited to agent work). Each was checked with
+`python -m app.cli verify-models`, which sends a request that must be answered with a tool call and checks the
+arguments parse to the expected object. All three passed.
+
+- `MODEL_REASONER=openai/gpt-oss-120b`: the largest available model; runs multi-step tool use.
+- `MODEL_CLASSIFIER=openai/gpt-oss-20b`: same family, ~2-3x lower latency and cost; classification is a short
+  forced tool call.
+- `qwen/qwen3.8-27b` is the fallback if either is withdrawn; switching is an `.env` change only.
+
+Re-run `verify-models` whenever `.env` changes. Model names appear only in `.env` (a test scans `app/` for them).
