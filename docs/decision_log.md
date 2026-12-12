@@ -216,3 +216,39 @@ arguments parse to the expected object. All three passed.
 - `qwen/qwen3.8-27b` is the fallback if either is withdrawn; switching is an `.env` change only.
 
 Re-run `verify-models` whenever `.env` changes. Model names appear only in `.env` (a test scans `app/` for them).
+
+---
+
+## D-009 — Record/replay fixtures for deterministic tests of LLM behaviour
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Decision.** `--mode live --record F` wraps the Groq provider in `RecordingProvider`, which saves every response
+(and every provider failure) in call order with a digest of the request. `--mode replay` (the CLI default) plays
+them back through `ReplayProvider`. Tests only replay; `get_provider(mode="live")` raises under pytest and a
+conftest guard blocks non-loopback sockets and removes `GROQ_API_KEY`.
+
+**Why sequential replay, not lookup by request digest.** Given the same model outputs, our code is deterministic,
+so the same calls happen in the same order. Digest lookup would break on any prompt edit; sequential replay keeps
+working and *reports* staleness (`mismatches`), so a stale fixture is visible without making every prompt tweak a
+test failure. `strict=True` is available when exactness matters.
+
+**What replay tests and what it does not.** Replay re-runs all of our code (tools, guards, state machine,
+fact/conflict bookkeeping, audit) against real model outputs, so it catches regressions in our logic and in
+how we handle what the model actually did. It does not tell us whether the *current* prompt would still make
+the model behave that way; that needs a live run (and the eval suite, Phase 8).
+
+**Simulated user.** Scenarios script the human side only. Conversational scenarios use a rule-based simulated
+user that picks the answer whose keywords best match the agent's question. The agent's questions are never
+scripted (project rule 5).
+
+**Rate limits.** The free Groq tier allows 8,000 tokens/minute for the reasoner. 429s now honour Groq's
+"try again in Ns" hint (header or message, capped at 30 s) on top of exponential backoff.
+
+**Changes driven by live runs (kept in code, not only in the prompt):**
+- A question whose fact key was already asked *and answered* is refused; the refusal quotes the answer and tells
+  the model to record it. The context lists "answered but not yet recorded" items.
+- Before classification, the context shows every checklist with its status, so facts use canonical keys.
+- `flag_conflict` deterministically preserves both positions as fact rows (with sources) under one key and
+  auto-routes the decision question to the approver; `ask_user` refuses conflict questions to anyone else.

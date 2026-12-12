@@ -227,3 +227,15 @@ def test_no_model_names_hardcoded_in_app():
         for m in pattern.finditer(py.read_text(encoding="utf-8")):
             offenders.append(f"{py.name}: {m.group(0)}")
     assert not offenders
+
+
+def test_retry_honours_groq_wait_hint():
+    from app.llm.groq_provider import retry_after_seconds
+
+    hinted = groq_status_error(groq.RateLimitError, 429,
+                               {"error": {"message": "Rate limit reached ... Please try again in 11.52s."}})
+    assert retry_after_seconds(hinted) == pytest.approx(11.52)
+    delays: list[float] = []
+    client = FakeGroqClient([hinted, groq_completion(content="ok")])
+    GroqProvider(client=client, sleep=delays.append).complete("s", [], None, "m", 10)
+    assert delays and delays[0] >= 11.52

@@ -1,0 +1,36 @@
+# Demonstration scenarios: the HUMAN side of each conversation.
+#
+# These are not agent question scripts. The agent decides what to ask. For conversational scenarios a
+# rule-based simulated user picks the best-matching answer from its answer bank for each question
+# (keyword overlap), so the same scenario can be run live and the human side stays consistent.
+
+scenario2_vague_requirement:
+  description: "Ambiguous requirement: 'We need AI to improve agent productivity.'"
+  opening: {role: requester, text: "We need AI to improve agent productivity."}
+  max_turns: 7
+  simulated_user:
+    role: requester
+    fallback: "I'm not sure about that one; I'd have to check with the team leads."
+    answers:
+      - keywords: [productivity, mean, measure, metric, define, definition, kpi, handle time, resolution, per hour, outcome]
+        text: "By productivity I mean connected calls per agent per hour. Handle time matters less to us."
+      - keywords: [agents, who, team, how many, which users, roles, affected, centre, center]
+        text: "Our 120 tele-calling collection agents in the Pune and Hyderabad centres."
+      - keywords: [current, today, baseline, average, right now, currently, at present, existing level]
+        text: "Right now they average about 9 connected calls per hour."
+      - keywords: [target, goal, success, look like, improved, improvement, expect, by when, timeline, how much]
+        text: "We'd call it a success at 12 connected calls per hour within one quarter, without lowering promise-to-pay rates."
+      - keywords: [problem, why, pain, challenge, cause, slow, time spent, bottleneck, blocker, waste]
+        text: "Agents lose a lot of time dialling numbers that don't answer and writing notes after each call."
+      - keywords: [ai, solution, idea, in mind, tool, approach, specific]
+        text: "We don't have a specific AI tool in mind. Leadership asked us to use AI; we just want more productive agents."
+      - keywords: [budget, deadline, constraint, compliance, restriction, limit]
+        text: "Calls must stay within permitted calling hours. No budget has been fixed yet."
+
+scenario4_conflict:
+  description: "Two stakeholders give contradictory calling-hour requirements for the same feature."
+  turns:
+    - role: requester
+      text: "We need the dialer to stop agents from calling customers outside permitted hours. Agents can call until 9 PM."
+    - role: product_manager
+      text: "Adding to this request: per my notes agents can call only until 8 PM, not 9 PM."

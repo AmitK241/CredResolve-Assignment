@@ -26,7 +26,7 @@ dependencies = [
 include = ["app*"]
 
 [tool.setuptools.package-data]
-app = ["agent/prompts/*.md", "agent/checklists.yaml"]
+app = ["agent/prompts/*.md", "agent/checklists.yaml", "scenarios/scenarios.yaml"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

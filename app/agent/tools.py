@@ -138,6 +138,25 @@ def _facts(session: Session, request_id: int, statuses: tuple[str, ...] | None =
     return list(session.scalars(stmt.order_by(KnowledgeFact.id)))
 
 
+def question_fact_key(m: ConversationMessage) -> str | None:
+    """author format: agent:question:<audience>:<purpose>[:<fact_key>]"""
+    parts = (m.author or "").split(":")
+    return parts[4] if len(parts) > 4 and parts[3] != "conflict" else None
+
+
+def answered_questions(session: Session, request_id: int) -> list[tuple[ConversationMessage, ConversationMessage]]:
+    """(question, first human reply after it) pairs."""
+    msgs = list(session.scalars(select(ConversationMessage).where(ConversationMessage.request_id == request_id)
+                                .order_by(ConversationMessage.id)))
+    pairs = []
+    for i, m in enumerate(msgs):
+        if (m.author or "").startswith("agent:question"):
+            reply = next((r for r in msgs[i + 1:] if r.role == "user"), None)
+            if reply is not None:
+                pairs.append((m, reply))
+    return pairs
+
+
 def asked_questions(session: Session, request_id: int) -> list[ConversationMessage]:
     return list(session.scalars(
         select(ConversationMessage)
@@ -175,9 +194,29 @@ def _ask_user(ctx: ToolContext, a: AskUserArgs) -> dict:
                         f"an open fact #{f.id} already records {f.key} = {f.value!r}. "
                         "Ask to confirm it (purpose='confirm') instead of asking from scratch."
                     )
+    if a.fact_key:
+        for q, reply in answered_questions(ctx.session, rid):
+            if question_fact_key(q) == a.fact_key:
+                recorded = any(f.key == a.fact_key for f in _facts(ctx.session, rid))
+                if not recorded or a.purpose != "confirm":
+                    raise ToolRefused(
+                        f"you already asked about {a.fact_key} (message #{q.id}) and got the answer "
+                        f"{reply.content[:300]!r}. Record that answer with record_fact (use value 'unknown' and "
+                        "status 'open' if they did not know) and move on; do not ask the same thing again.")
     for f in _facts(ctx.session, rid, ("confirmed",)):
         if question_similarity(a.question, f"{f.key.replace('_', ' ')} {f.value}") >= 0.75:
             raise ToolRefused(f"the answer is already a confirmed fact #{f.id}: {f.key} = {f.value!r}")
+    if a.audience != "approver":
+        for c in ctx.session.scalars(select(Conflict).where(Conflict.request_id == rid, Conflict.status == "open")):
+            conflict_text = f"{c.topic} {c.position_a} {c.position_b}"
+            conflict_keys = {f.key for f in _facts(ctx.session, rid, ("conflicting",))}
+            if (a.fact_key and a.fact_key in conflict_keys) or question_similarity(a.question, conflict_text) >= 0.35:
+                raise ToolRefused(
+                    f"this question concerns open conflict #{c.id} ({c.topic!r}). Conflicts are decided by an "
+                    "approver; the approver has already been asked. Do not ask the "
+                    f"{a.audience} to settle it.",
+                    audit_action="conflict_question_misrouted",
+                    audit_payload={"conflict_id": c.id, "audience": a.audience, "question": a.question})
     for prev in asked_questions(ctx.session, rid):
         score = question_similarity(a.question, prev.content)
         if score >= QUESTION_SIMILARITY_THRESHOLD:
@@ -277,6 +316,13 @@ class FlagConflictArgs(BaseModel):
     position_b: str = Field(min_length=1, max_length=2000)
     source_a: str | None = Field(default=None, max_length=120)
     source_b: str | None = Field(default=None, max_length=120)
+    fact_key: str | None = Field(default=None, pattern=r"^[a-z][a-z0-9_]{1,60}$",
+                                 description="The fact key both positions are about (defaults to the topic).")
+
+
+def _slug(text: str) -> str:
+    s = re.sub(r"[^a-z0-9]+", "_", text.lower()).strip("_")
+    return (s if s and s[0].isalpha() else f"k_{s}")[:60] or "conflict"
 
 
 def _flag_conflict(ctx: ToolContext, a: FlagConflictArgs) -> dict:
@@ -290,13 +336,35 @@ def _flag_conflict(ctx: ToolContext, a: FlagConflictArgs) -> dict:
                         position_b=a.position_b, source_b=a.source_b, routed_to_role="approver")
     ctx.session.add(conflict)
     ctx.session.flush()
-    for f in _facts(ctx.session, ctx.request.id, ("open", "confirmed")):
-        if f.source in {a.source_a, a.source_b} and (_norm(f.value) in {_norm(a.position_a), _norm(a.position_b)}):
-            f.status = "conflicting"
+    # Preserve both positions as facts under one key, deterministically. Existing values are never edited;
+    # a position missing from the facts table is added as its own row with its source.
+    key = a.fact_key or _slug(a.topic)
+    on_key = [f for f in _facts(ctx.session, ctx.request.id) if f.key == key and f.status != "retracted"]
+    for position, source in ((a.position_a, a.source_a), (a.position_b, a.source_b)):
+        src = source or "unknown"
+        if not any(f.source == src and (_norm(position) in _norm(f.value) or _norm(f.value) in _norm(position))
+                   for f in on_key):
+            fact = KnowledgeFact(request_id=ctx.request.id, key=key, value=position, source=src,
+                                 confidence=0.5, status="conflicting")
+            ctx.session.add(fact)
+            on_key.append(fact)
+    for f in on_key:
+        f.status = "conflicting"
     ctx.session.flush()
+    # Routing is code, not model judgement: the decision question goes to the approver role.
+    question = (f"Conflict #{conflict.id} on '{a.topic}': {a.source_a or 'source A'} says {a.position_a!r}; "
+                f"{a.source_b or 'source B'} says {a.position_b!r}. Which applies? Both are kept until you decide.")
+    msg = ConversationMessage(request_id=ctx.request.id, role="assistant", content=question,
+                              author=f"agent:question:approver:conflict:{conflict.id}")
+    ctx.session.add(msg)
+    ctx.session.flush()
+    ctx.outbound.append({"type": "question", "audience": "approver", "text": question, "message_id": msg.id,
+                         "conflict_id": conflict.id})
     return {
-        "conflict_id": conflict.id, "action": "flagged", "routed_to": "approver",
-        "next_step": "Both positions are kept. Only an approver may resolve this; ask the approver, not the requester.",
+        "conflict_id": conflict.id, "action": "flagged", "routed_to": "approver", "approver_question_id": msg.id,
+        "next_step": ("Both positions are kept and the approver has been asked. Do not ask the requester to "
+                      "settle it. Tell the requester it is waiting on an approver decision, or continue with "
+                      "other open questions."),
     }
 
 

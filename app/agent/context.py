@@ -13,7 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.agent import checklists
-from app.db.models import ClassificationHistory, Conflict, ConversationMessage, KnowledgeFact, Request
+from app.db.models import ClassificationHistory, Conflict, ConversationMessage, KnowledgeFact, Request, User
 from app.workflow import state_machine as sm
 
 RECENT_MESSAGES = 12
@@ -43,6 +43,41 @@ def conversation_summary(msgs: list[ConversationMessage]) -> str:
         text = " ".join(m.content.split())
         lines.append(f"- [{m.id}] {who}: {text[:SUMMARY_ITEM_CHARS]}{'…' if len(text) > SUMMARY_ITEM_CHARS else ''}")
     return "\n".join(lines)
+
+
+def _audience(m: ConversationMessage) -> str:
+    parts = (m.author or "").split(":")
+    return parts[2] if len(parts) > 2 else "requester"
+
+
+def _checklist_section(session: Session, request: Request, cl: dict) -> str:
+    if cl["items"]:
+        head = (f"Checklist for current classification ({cl['label']}): "
+                + ("minimum met" if cl["minimum_met"] else f"missing confirmed: {cl['missing_required']}"))
+        lines = [f"- {i['key']} [{i['status']}]{' (required)' if i['required'] else ''}: {i['description']}"
+                 for i in cl["items"]]
+        return head + "\n" + "\n".join(lines)
+    # Not classified yet: show every checklist with its status so facts use canonical keys from the start.
+    lists = checklists.load_checklists()
+    lines = ["Not classified yet. Checklists per classification (key[status], * = required confirmed fact):"]
+    for label in lists:
+        st = checklists.status(session, request, label)
+        keys = ", ".join(f"{i['key']}{'*' if i['required'] else ''}[{i['status']}]" for i in st["items"])
+        verdict = "minimum met" if st["minimum_met"] else f"missing {st['missing_required']}"
+        lines.append(f"- {label} ({verdict}): {keys}")
+    return "\n".join(lines)
+
+
+def _unrecorded_answers(session: Session, request: Request) -> str:
+    from app.agent.tools import answered_questions, question_fact_key
+
+    keys = {f.key for f in session.scalars(select(KnowledgeFact).where(KnowledgeFact.request_id == request.id))}
+    lines = []
+    for q, reply in answered_questions(session, request.id):
+        key = question_fact_key(q)
+        if key and key not in keys:
+            lines.append(f"- [{q.id}] {key}: asked {q.content!r} -> answer {reply.content[:300]!r}")
+    return "\n".join(lines) or "(none)"
 
 
 def build_context_block(session: Session, request: Request) -> str:
@@ -89,13 +124,13 @@ def build_context_block(session: Session, request: Request) -> str:
         "\n".join(f"- #{h.id} {h.label} ({h.confidence:.2f}) by {h.actor}: {h.reasoning[:300]}" for h in history)
         or "(not classified yet)",
         "",
-        f"Checklist for current classification ({cl['label']}): "
-        + ("minimum met" if cl["minimum_met"] else f"missing confirmed: {cl['missing_required']}"),
-        "\n".join(f"- {i['key']} [{i['status']}]{' (required)' if i['required'] else ''}: {i['description']}"
-                  for i in cl["items"]) or "(classify first to see the checklist)",
+        _checklist_section(session, request, cl),
+        "",
+        "Answered but NOT yet recorded as facts (record these first with record_fact):",
+        _unrecorded_answers(session, request),
         "",
         "Questions already asked (do not repeat or rephrase these):",
-        "\n".join(f"- [{m.id}] {m.content}" for m in asked) or "(none)",
+        "\n".join(f"- [{m.id}] (to {_audience(m)}) {m.content}" for m in asked) or "(none)",
         "",
         "Summary of older conversation:",
         conversation_summary(msgs),
@@ -107,9 +142,12 @@ def build_context_block(session: Session, request: Request) -> str:
 def recent_conversation(session: Session, request: Request) -> list[dict]:
     """Recent human/agent messages in neutral format. Human text is wrapped as data."""
     out = []
+    roles = {f"user:{u.id}": u.role for u in session.scalars(select(User))}
     for m in _messages(session, request.id)[-RECENT_MESSAGES:]:
         if m.role == "user":
-            out.append({"role": "user", "content": _data(m.content, kind="message", author=m.author or "user")})
+            author = m.author or "user"
+            out.append({"role": "user", "content": _data(m.content, kind="message", author=author,
+                                                         role=roles.get(author, "unknown"))})
         elif m.role == "assistant":
             out.append({"role": "assistant", "content": m.content})
     return out

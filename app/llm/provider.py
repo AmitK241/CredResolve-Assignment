@@ -89,8 +89,13 @@ def call_with_retries(
     sleep: Callable[[float], None] = time.sleep,
     jitter: Callable[[], float] = lambda: random.uniform(0, 0.1),
     on_retry: Callable[[int, BaseException, float], None] | None = None,
+    retry_after: Callable[[BaseException], float | None] | None = None,
+    max_retry_after: float = 30.0,
 ) -> tuple[T, int]:
-    """Run fn, retrying transient errors with exponential backoff. Returns (result, attempts)."""
+    """Run fn, retrying transient errors with exponential backoff. Returns (result, attempts).
+
+    If the provider says how long to wait (retry_after), wait at least that long, capped at max_retry_after.
+    """
     for attempt in range(1, max_attempts + 1):
         try:
             return fn(), attempt
@@ -100,14 +105,29 @@ def call_with_retries(
             if attempt == max_attempts:
                 raise LLMRetriesExhausted(attempt, exc) from exc
             delay = min(max_delay, base_delay * (2 ** (attempt - 1))) + jitter()
+            hinted = retry_after(exc) if retry_after else None
+            if hinted:
+                delay = max(delay, min(hinted, max_retry_after))
             if on_retry:
                 on_retry(attempt, exc, delay)
             sleep(delay)
     raise AssertionError("unreachable")
 
 
-def get_provider(settings: Settings | None = None) -> LLMProvider:
+def get_provider(settings: Settings | None = None, mode: str = "live", fixture=None) -> LLMProvider:
+    """mode='live' talks to the configured provider; mode='replay' plays back a recorded fixture."""
     settings = settings or get_settings()
+    if mode == "replay":
+        from app.llm.replay import ReplayProvider
+
+        if fixture is None:
+            raise ConfigError("replay mode needs a fixture file")
+        return ReplayProvider(fixture)
+    if mode != "live":
+        raise ConfigError(f"unknown mode {mode!r} (use replay or live)")
+    from app.llm.replay import assert_not_under_pytest
+
+    assert_not_under_pytest()
     if settings.llm_provider == "groq":
         from app.llm.groq_provider import GroqProvider
 

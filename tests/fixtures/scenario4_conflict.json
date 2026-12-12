@@ -1,0 +1,357 @@
+{
+  "recorded_at": "2026-12-12T20:27:08+00:00",
+  "provider": "groq",
+  "models": {
+    "classifier": "openai/gpt-oss-20b",
+    "reasoner": "openai/gpt-oss-120b"
+  },
+  "scenario": "scenario4_conflict",
+  "calls": [
+    {
+      "digest": "d10604aa3418f417",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_12051036-5127-4d5d-9e55-6920f853434c",
+            "name": "record_fact",
+            "arguments": {
+              "confidence": 1,
+              "key": "affected_behavior",
+              "source": "requester",
+              "status": "confirmed",
+              "value": "dialer allows agents to call customers outside permitted hours"
+            },
+            "arguments_raw": "{\"confidence\":1,\"key\":\"affected_behavior\",\"source\":\"requester\",\"status\":\"confirmed\",\"value\":\"dialer allows agents to call customers outside permitted hours\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 2366,
+        "output_tokens": 589,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 2866,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 1
+      }
+    },
+    {
+      "digest": "91e487cf8eaab611",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_cf18b648-3c06-443e-87fe-cfc365089890",
+            "name": "ask_user",
+            "arguments": {
+              "audience": "requester",
+              "fact_key": "governing_setting",
+              "purpose": "clarify",
+              "question": "Which dialer setting controls the allowed calling hours that should be used to enforce the 9 PM cutoff?"
+            },
+            "arguments_raw": "{\"audience\":\"requester\",\"fact_key\":\"governing_setting\",\"purpose\":\"clarify\",\"question\":\"Which dialer setting controls the allowed calling hours that should be used to enforce the 9 PM cutoff?\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 2489,
+        "output_tokens": 274,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 15493,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    },
+    {
+      "digest": "1b4ae03c6d015fc7",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_510caccc-eb21-4c68-af5e-3dc8f80b0c10",
+            "name": "record_fact",
+            "arguments": {
+              "confidence": 1,
+              "key": "permitted_call_end_time",
+              "source": "product_manager",
+              "status": "confirmed",
+              "value": "8 PM"
+            },
+            "arguments_raw": "{\"confidence\":1,\"key\":\"permitted_call_end_time\",\"source\":\"product_manager\",\"status\":\"confirmed\",\"value\":\"8 PM\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 2550,
+        "output_tokens": 547,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 21210,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    },
+    {
+      "digest": "f5ddc87e8841e799",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_3ec5f565-8c51-448f-93cd-6ba74ba15324",
+            "name": "flag_conflict",
+            "arguments": {
+              "position_a": "Agents can call until 9 PM",
+              "position_b": "Agents can call only until 8 PM, not 9 PM",
+              "source_a": "requester",
+              "source_b": "product_manager",
+              "topic": "permitted_call_end_time"
+            },
+            "arguments_raw": "{\"position_a\":\"Agents can call until 9 PM\",\"position_b\":\"Agents can call only until 8 PM, not 9 PM\",\"source_a\":\"requester\",\"source_b\":\"product_manager\",\"topic\":\"permitted_call_end_time\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 2670,
+        "output_tokens": 408,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 24708,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    },
+    {
+      "digest": "f5bf9c41c2921dff",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_3c96e0a0-d990-4685-a933-f943f5e8b180",
+            "name": "ask_user",
+            "arguments": {
+              "audience": "requester",
+              "fact_key": "governing_setting",
+              "purpose": "clarify",
+              "question": "Which dialer setting controls the allowed calling hours that should be used to enforce the cutoff?"
+            },
+            "arguments_raw": "{\"audience\":\"requester\",\"fact_key\":\"governing_setting\",\"purpose\":\"clarify\",\"question\":\"Which dialer setting controls the allowed calling hours that should be used to enforce the cutoff?\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 3004,
+        "output_tokens": 225,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 25671,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    },
+    {
+      "digest": "587b538f21920f2b",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_ed43c725-198e-4922-a1b3-fa17ae6e891e",
+            "name": "record_fact",
+            "arguments": {
+              "confidence": 0.8,
+              "key": "governing_setting",
+              "source": "requester",
+              "status": "open",
+              "value": "unknown"
+            },
+            "arguments_raw": "{\"confidence\":0.8,\"key\":\"governing_setting\",\"source\":\"requester\",\"status\":\"open\",\"value\":\"unknown\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 3164,
+        "output_tokens": 321,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 24886,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    },
+    {
+      "digest": "cab730bce8217f47",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_2b2330ec-cffb-4323-8db2-b3eb58fe3c0c",
+            "name": "ask_user",
+            "arguments": {
+              "audience": "requester",
+              "fact_key": "governing_setting",
+              "purpose": "clarify",
+              "question": "What is the name of the dialer setting that controls the allowed calling hours?"
+            },
+            "arguments_raw": "{\"audience\":\"requester\",\"fact_key\":\"governing_setting\",\"purpose\":\"clarify\",\"question\":\"What is the name of the dialer setting that controls the allowed calling hours?\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 3222,
+        "output_tokens": 389,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 25966,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 3
+      }
+    },
+    {
+      "digest": "0b77d81fc925a777",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_a7d9de76-493c-4f4e-89e5-00f2dcf8a12f",
+            "name": "ask_user",
+            "arguments": {
+              "audience": "requester",
+              "fact_key": "governing_setting",
+              "purpose": "confirm",
+              "question": "Do you not know the name of the dialer setting that controls the allowed calling hours?"
+            },
+            "arguments_raw": "{\"audience\":\"requester\",\"fact_key\":\"governing_setting\",\"purpose\":\"confirm\",\"question\":\"Do you not know the name of the dialer setting that controls the allowed calling hours?\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 3335,
+        "output_tokens": 133,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 13123,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    },
+    {
+      "digest": "5211140c1a9041ad",
+      "model": "openai/gpt-oss-120b",
+      "tools": [
+        "ask_user",
+        "record_fact",
+        "flag_conflict",
+        "propose_classification",
+        "set_request_state",
+        "search_knowledge"
+      ],
+      "tool_choice": null,
+      "response": {
+        "text": null,
+        "tool_calls": [
+          {
+            "id": "fc_b65fa72f-e4e9-4f93-bfd7-52cb4cac40be",
+            "name": "ask_user",
+            "arguments": {
+              "audience": "requester",
+              "fact_key": "scope",
+              "purpose": "clarify",
+              "question": "Which agents, teams, or regions should be covered by the calling‑hours restriction?"
+            },
+            "arguments_raw": "{\"audience\":\"requester\",\"fact_key\":\"scope\",\"purpose\":\"clarify\",\"question\":\"Which agents, teams, or regions should be covered by the calling‑hours restriction?\"}",
+            "parse_error": null
+          }
+        ],
+        "input_tokens": 3476,
+        "output_tokens": 324,
+        "provider": "groq",
+        "model": "openai/gpt-oss-120b",
+        "latency_ms": 29256,
+        "finish_reason": "tool_calls",
+        "recoverable_error": null,
+        "attempts": 2
+      }
+    }
+  ]
+}

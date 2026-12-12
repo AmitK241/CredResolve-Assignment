@@ -35,3 +35,6 @@ Thumbs.db
 
 # Sandbox repository (separate git repo, see decision log D-003)
 sandbox_app/
+
+# Scenario run databases
+runs/

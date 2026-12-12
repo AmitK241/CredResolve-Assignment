@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -57,6 +58,24 @@ def is_transient(exc: BaseException) -> bool:
                         groq.InternalServerError)):
         return True
     return isinstance(exc, groq.APIStatusError) and exc.status_code >= 500
+
+
+_TRY_AGAIN = re.compile(r"try again in (?:(\d+)m)?([\d.]+)s", re.I)
+
+
+def retry_after_seconds(exc: BaseException) -> float | None:
+    """Groq's wait hint for 429s: the retry-after header, else 'Please try again in 11.52s' in the message."""
+    response = getattr(exc, "response", None)
+    header = response.headers.get("retry-after") if response is not None else None
+    if header:
+        try:
+            return float(header)
+        except ValueError:
+            pass
+    m = _TRY_AGAIN.search(f"{exc} {getattr(exc, 'body', '')}")
+    if m:
+        return float(m.group(1) or 0) * 60 + float(m.group(2))
+    return None
 
 
 def _tool_use_failed(exc: groq.BadRequestError) -> str | None:
@@ -127,6 +146,7 @@ class GroqProvider:
                 base_delay=self._base_delay,
                 sleep=self._sleep,
                 on_retry=on_retry,
+                retry_after=retry_after_seconds,
             )
         except groq.BadRequestError as exc:
             failed = _tool_use_failed(exc)
