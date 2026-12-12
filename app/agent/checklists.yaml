@@ -1,0 +1,98 @@
+# Minimum information per classification.
+#
+# These are NOT question scripts. They list what must be known, not how to ask.
+# The LLM decides what to ask (or look up) and records answers with record_fact using these keys;
+# code checks completeness. `required: true` items must be CONFIRMED facts before the request
+# can leave CLASSIFIED for its resolution path.
+
+bug:
+  purpose: Enough to reproduce and investigate a defect.
+  items:
+    - key: affected_area
+      description: Which screen, report, API or workflow misbehaves.
+      required: true
+    - key: actual_behavior
+      description: What the user observes, as concretely as possible (numbers, messages, screenshots described).
+      required: true
+    - key: expected_behavior
+      description: What should happen instead, and the source of that expectation (another report, a rule, past behaviour).
+      required: true
+    - key: scope
+      description: Who or what is affected (all users, a team, a date range, specific records).
+      required: true
+    - key: first_noticed
+      description: When it started or was first noticed; recent changes around then.
+      required: false
+    - key: business_impact
+      description: Consequence for the business (money, customers, compliance) and urgency.
+      required: false
+
+new_feature:
+  purpose: Enough to write a PRD without inventing the problem or the solution.
+  items:
+    - key: business_problem
+      description: The underlying problem in business terms, independent of any proposed solution.
+      required: true
+    - key: affected_users
+      description: Which users or roles have the problem, and roughly how many.
+      required: true
+    - key: success_metric
+      description: The measurable definition of "better" (metric name and how it is measured).
+      required: true
+    - key: baseline
+      description: Current value of the success metric.
+      required: true
+    - key: target
+      description: The value that would count as success, and by when.
+      required: false
+    - key: current_workaround
+      description: How users cope today.
+      required: false
+    - key: constraints
+      description: Deadlines, compliance, budget or technical constraints.
+      required: false
+
+enhancement:
+  purpose: Enough to change an existing capability safely.
+  items:
+    - key: existing_feature
+      description: The current capability being changed, as it works today.
+      required: true
+    - key: desired_change
+      description: What should be different, stated as behaviour.
+      required: true
+    - key: affected_users
+      description: Who benefits and who else is affected by the change.
+      required: true
+    - key: success_metric
+      description: How we will know the change worked.
+      required: true
+    - key: business_impact
+      description: Why it matters now.
+      required: false
+
+configuration:
+  purpose: Enough to tell a setting or policy apart from a defect.
+  items:
+    - key: affected_behavior
+      description: The behaviour the user wants changed.
+      required: true
+    - key: governing_setting
+      description: The configuration key, policy or rule that produces the behaviour (from evidence, not assumption).
+      required: true
+    - key: scope
+      description: Which teams, regions or users the setting applies to.
+      required: true
+    - key: policy_owner
+      description: Who may authorise changing it (compliance, ops lead, admin).
+      required: false
+
+duplicate:
+  purpose: Enough to link instead of re-doing work.
+  items:
+    - key: duplicate_of
+      description: ID of the existing request or ticket and why it matches.
+      required: true
+    - key: requester_confirmation
+      description: The requester confirmed it is the same problem.
+      required: true

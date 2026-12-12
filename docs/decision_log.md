@@ -141,3 +141,59 @@ superuser: admin access is listed per route.
 - A Windows Application Control policy blocks SQLAlchemy's unsigned compiled extensions. SQLAlchemy is
   installed from source with `DISABLE_SQLALCHEMY_CEXT=1` (pure Python, same behaviour, slightly slower).
   The OS security policy was not changed.
+
+---
+
+## D-006 — Agent core: custom loop, neutral tool schemas, hybrid checklists
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Loop.** `app/agent/loop.py` is ~150 lines: rebuild context from the DB -> call the reasoner with tools ->
+validate and execute each tool call -> feed results back. It stops on a terminal tool (`ask_user`), a plain
+text reply, 8 steps, the per-request token budget, or a provider failure after retries. Each step is
+committed. Rejected alternatives: LangGraph/CrewAI-style frameworks (more abstraction than the problem needs
+and harder to explain step by step in an audit); a single giant prompt with no tools (no enforcement points).
+
+**Context rebuilt every step** from facts, conflicts, classification history, checklist status and questions
+already asked, instead of replaying the whole chat. Older messages get a deterministic summary (no extra LLM
+call). Trade-off: a deterministic summary loses nuance an LLM summary would keep; it costs nothing and cannot
+hallucinate.
+
+**Tools** are Pydantic models: one definition gives the JSON schema sent to the model and validates every
+call. Bad calls (unknown tool, malformed JSON, invalid args, refusals, handler exceptions) never crash the loop;
+they are audited and returned to the model as errors so it can correct itself. Groq's own `tool_use_failed`
+400 is treated the same way. Retries for 429/5xx/timeouts use exponential backoff, max 4 attempts, in one
+place (`call_with_retries`); SDK-level retries are disabled so attempts are counted and logged once.
+
+**Classifier vs reasoner.** The reasoner (`MODEL_REASONER`) runs the loop. `propose_classification` hands the
+decision to `MODEL_CLASSIFIER` with a forced `classify` tool call; disagreement with the reasoner is recorded
+in the reasoning. If the classifier is unavailable the reasoner's proposal is recorded and marked as such.
+
+**Checklists (hybrid).** `checklists.yaml` lists the minimum facts per classification, never question text.
+The LLM decides what to ask and records answers as facts; code (`readiness.py`) refuses to move a request onto
+a resolution path until the required facts are *confirmed*. The LLM judges content; code enforces the floor.
+
+**Facts are never overwritten.** A different value from the same source retracts the old row (kept); from a
+different source it marks both as conflicting and asks the model to `flag_conflict`. The model cannot confirm
+its own inferences (source `agent` is forced to `open`).
+
+**Tool timeouts.** Each tool declares a timeout. DB-only tools complete in milliseconds and rely on the SQLite
+busy timeout; tools that run subprocesses or HTTP calls (later phases) pass the timeout to those calls. Running
+DB tools in a killable thread was rejected: a timed-out thread would keep using the shared session.
+
+---
+
+## D-007 — BM25 keyword search instead of a vector database
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+`search_knowledge` uses `rank-bm25` over `docs/knowledge/**/*.md` (split by heading) and the latest version of
+each PRD, rebuilt per query. Reasons: the corpus is small; the important tokens are exact identifiers
+(`call_window_end`, `reversed`, `TRAI`, `IST`, table names) that lexical search matches precisely and
+embeddings blur; no embedding model, service or index sync; results are explainable (matched terms are
+returned and audited). Trade-off: weaker on paraphrase; mitigated by the agent issuing multiple queries. A
+vector index becomes worth it at thousands of documents or for multilingual input. Only `docs/knowledge/` is
+indexed (business knowledge), not engineering docs like this log, so the agent is not distracted by
+documentation about itself.

@@ -1,0 +1,126 @@
+"""Builds the per-turn context the LLM sees.
+
+The context is rebuilt from the database every step, so the model always works from the
+current state of knowledge (facts, conflicts, classification history, checklist gaps)
+rather than from whatever it remembers of the conversation.
+
+All human-written text is wrapped in <user_data> blocks and labelled as data.
+"""
+
+import json
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.agent import checklists
+from app.db.models import ClassificationHistory, Conflict, ConversationMessage, KnowledgeFact, Request
+from app.workflow import state_machine as sm
+
+RECENT_MESSAGES = 12
+SUMMARY_ITEM_CHARS = 160
+
+
+def _data(text: str, **attrs) -> str:
+    attr = " ".join(f'{k}="{v}"' for k, v in attrs.items())
+    safe = text.replace("</user_data>", "&lt;/user_data&gt;")
+    return f"<user_data {attr} trust=\"data\">\n{safe}\n</user_data>"
+
+
+def _messages(session: Session, request_id: int) -> list[ConversationMessage]:
+    return list(session.scalars(
+        select(ConversationMessage).where(ConversationMessage.request_id == request_id).order_by(ConversationMessage.id)
+    ))
+
+
+def conversation_summary(msgs: list[ConversationMessage]) -> str:
+    """Deterministic summary of messages older than the recent window (no LLM call, no cost)."""
+    older = msgs[:-RECENT_MESSAGES] if len(msgs) > RECENT_MESSAGES else []
+    if not older:
+        return "(none: full conversation is included below)"
+    lines = []
+    for m in older:
+        who = "agent asked" if (m.author or "").startswith("agent:question") else m.role
+        text = " ".join(m.content.split())
+        lines.append(f"- [{m.id}] {who}: {text[:SUMMARY_ITEM_CHARS]}{'…' if len(text) > SUMMARY_ITEM_CHARS else ''}")
+    return "\n".join(lines)
+
+
+def build_context_block(session: Session, request: Request) -> str:
+    facts = list(session.scalars(
+        select(KnowledgeFact).where(KnowledgeFact.request_id == request.id).order_by(KnowledgeFact.id)
+    ))
+    conflicts = list(session.scalars(select(Conflict).where(Conflict.request_id == request.id).order_by(Conflict.id)))
+    history = list(session.scalars(
+        select(ClassificationHistory).where(ClassificationHistory.request_id == request.id)
+        .order_by(ClassificationHistory.id)
+    ))
+    msgs = _messages(session, request.id)
+    asked = [m for m in msgs if (m.author or "").startswith("agent:question")]
+
+    def fact_line(f: KnowledgeFact) -> str:
+        return f"- #{f.id} {f.key} = {json.dumps(f.value, ensure_ascii=False)} (source: {f.source}, confidence {f.confidence:.2f})"
+
+    by_status = {s: [fact_line(f) for f in facts if f.status == s] for s in ("confirmed", "open", "conflicting", "retracted")}
+    cl = checklists.status(session, request)
+
+    parts = [
+        "<context>",
+        f"Request #{request.id}. Current state: {request.status}. "
+        f"Allowed next states: {', '.join(sorted(sm.allowed_targets(request.status))) or 'none'}.",
+        "",
+        "Original request:",
+        _data(request.raw_text, kind="original_request"),
+        "",
+        "Confirmed facts (do NOT ask about these again):",
+        "\n".join(by_status["confirmed"]) or "(none)",
+        "",
+        "Open facts (stated or inferred but not confirmed):",
+        "\n".join(by_status["open"]) or "(none)",
+        "",
+        "Conflicting facts:",
+        "\n".join(by_status["conflicting"]) or "(none)",
+        "",
+        "Conflicts (only an approver can resolve):",
+        "\n".join(f"- conflict #{c.id} [{c.status}] {c.topic}: A={c.position_a!r} ({c.source_a}) vs "
+                  f"B={c.position_b!r} ({c.source_b})" + (f" -> resolution: {c.resolution}" if c.resolution else "")
+                  for c in conflicts) or "(none)",
+        "",
+        "Classification history (oldest first; never overwritten):",
+        "\n".join(f"- #{h.id} {h.label} ({h.confidence:.2f}) by {h.actor}: {h.reasoning[:300]}" for h in history)
+        or "(not classified yet)",
+        "",
+        f"Checklist for current classification ({cl['label']}): "
+        + ("minimum met" if cl["minimum_met"] else f"missing confirmed: {cl['missing_required']}"),
+        "\n".join(f"- {i['key']} [{i['status']}]{' (required)' if i['required'] else ''}: {i['description']}"
+                  for i in cl["items"]) or "(classify first to see the checklist)",
+        "",
+        "Questions already asked (do not repeat or rephrase these):",
+        "\n".join(f"- [{m.id}] {m.content}" for m in asked) or "(none)",
+        "",
+        "Summary of older conversation:",
+        conversation_summary(msgs),
+        "</context>",
+    ]
+    return "\n".join(parts)
+
+
+def recent_conversation(session: Session, request: Request) -> list[dict]:
+    """Recent human/agent messages in neutral format. Human text is wrapped as data."""
+    out = []
+    for m in _messages(session, request.id)[-RECENT_MESSAGES:]:
+        if m.role == "user":
+            out.append({"role": "user", "content": _data(m.content, kind="message", author=m.author or "user")})
+        elif m.role == "assistant":
+            out.append({"role": "assistant", "content": m.content})
+    return out
+
+
+def build_messages(session: Session, request: Request) -> list[dict]:
+    """Context block first, then the recent conversation. Consecutive user turns are merged."""
+    messages: list[dict] = [{"role": "user", "content": build_context_block(session, request)}]
+    for m in recent_conversation(session, request):
+        if messages[-1]["role"] == m["role"] == "user":
+            messages[-1] = {"role": "user", "content": messages[-1]["content"] + "\n\n" + m["content"]}
+        else:
+            messages.append(m)
+    return messages

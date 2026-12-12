@@ -64,3 +64,20 @@ def api_client(session_factory):
 
     app.dependency_overrides[get_session] = _override
     return TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _no_network(monkeypatch):
+    """Tests must never reach a real LLM: drop the key and refuse non-loopback connections."""
+    import socket
+
+    monkeypatch.delenv("GROQ_API_KEY", raising=False)
+    real_connect = socket.socket.connect
+
+    def guarded(self, address):
+        host = address[0] if isinstance(address, tuple) else address
+        if isinstance(host, str) and host not in ("127.0.0.1", "::1", "localhost"):
+            raise RuntimeError(f"network access blocked in tests: {address!r}")
+        return real_connect(self, address)
+
+    monkeypatch.setattr(socket.socket, "connect", guarded)
