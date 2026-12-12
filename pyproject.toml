@@ -28,3 +28,4 @@ include = ["app*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-ra"
+norecursedirs = ["sandbox_app", "worktrees", ".venv", ".git"]

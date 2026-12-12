@@ -78,3 +78,25 @@ The assignment explicitly asks for awareness of latency and cost, and for tool c
 - **Python version:** the project targets 3.12 (`requires-python >= 3.12`). The local development machine
   for Step 0 has only Python 3.14 installed, so the virtual environment uses 3.14. Code must avoid
   features newer than 3.12.
+
+---
+
+## D-003 — The sandbox is its own git repository
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Decision.** `sandbox_app/` (the Collections Dashboard the agent investigates and patches) is a separate
+git repository with its own history. The agent project ignores it in `.gitignore`.
+
+**Why.** The agent creates git worktrees and branches (`fix/req-<id>`) of the sandbox. Keeping the sandbox
+in its own repository means those branches, merges and worktrees can never touch the agent's own code or
+history, which makes rule 2 ("never modify production") checkable: the only repository a write tool can
+reach is the sandbox. The commit with the planted bugs is tagged `planted-bugs`, so tests rebuild the
+buggy baseline from that tag rather than from whatever the sandbox `main` currently holds.
+
+**Rejected.** (a) Sandbox as a plain folder in the main repo: agent branches would live in the main repo's
+history. (b) Git submodule: needs a remote URL and makes clean setup fragile.
+
+**Trade-off.** Cloning the agent repository does not bring the sandbox with it. Setup must recreate it
+(addressed in setup docs).
