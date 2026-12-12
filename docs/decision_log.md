@@ -100,3 +100,44 @@ history. (b) Git submodule: needs a remote URL and makes clean setup fragile.
 
 **Trade-off.** Cloning the agent repository does not bring the sandbox with it. Setup must recreate it
 (addressed in setup docs).
+
+---
+
+## D-004 — Deterministic state machine with data guards; LLM only proposes
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Decision.** `app/workflow/state_machine.py` holds an explicit `TRANSITIONS` dict. `transition()` is the
+only code path that changes `requests.status`; it raises `IllegalTransition` for moves not in the dict and
+writes exactly one `state_change` audit event per successful move. Two edges carry *guards* that check stored
+data, not the caller: `AWAITING_APPROVAL -> APPROVED` needs an `approved` approval row for the latest PRD
+version, and `PR_READY -> MONITORING` (merge) needs an engineer approval row for the passing patch.
+
+**Why.** The LLM is good at judging content (is this a bug? is the info sufficient?) and bad at being a
+reliable bookkeeper. If it could write the state directly, one hallucinated tool call could skip approval or
+close an unresolved request. Guards based on data mean even an admin API call or a prompt-injected agent
+cannot approve or merge without the human record existing.
+
+**Rejected.** (a) Letting the LLM set state freely and auditing afterwards: detects damage, doesn't prevent
+it. (b) A workflow engine library: more moving parts than a 17-state dict needs.
+
+**Also decided.** Append-only tables (`audit_events`, `classification_history`, `prd_versions`, `approvals`)
+are enforced by SQLite triggers *and* an ORM flush hook. `requests.version` is an optimistic-lock column so
+two writers to one request cannot silently overwrite each other. Identity is a demo `X-User-Id` header;
+role checks are real and every route must declare roles (a test walks all routes). There is no implicit
+superuser: admin access is listed per route.
+
+---
+
+## D-005 — Local environment workarounds (Windows development machine)
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+- The project folder path is ~205 characters. Git needs `core.longpaths=true` (set in both repos; tooling
+  passes `-c core.longpaths=true`). Python DLL loading is capped at 260 characters even with long paths
+  enabled, so the virtual environment lives at a short path (`%USERPROFILE%\.venvs\apa`) instead of `.venv/`.
+- A Windows Application Control policy blocks SQLAlchemy's unsigned compiled extensions. SQLAlchemy is
+  installed from source with `DISABLE_SQLALCHEMY_CEXT=1` (pure Python, same behaviour, slightly slower).
+  The OS security policy was not changed.
