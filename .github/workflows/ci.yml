@@ -12,9 +12,9 @@ jobs:
   tests-and-evals:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -30,10 +30,18 @@ jobs:
         run: pip install -e .
 
       - name: Tests (offline; LLM responses replayed or scripted)
-        run: pytest -q
+        run: |
+          set +e
+          pytest -q -rfE --tb=line 2>&1 | tee pytest.log
+          status=${PIPESTATUS[0]}
+          grep -E "^(FAILED|ERROR) |^/.*:[0-9]+: |^E " pytest.log | head -n 20 | cut -c1-400 | while IFS= read -r l; do echo "::error title=pytest::$l"; done
+          { echo "### pytest"; echo '```'; tail -n 80 pytest.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $status
 
       - name: Offline eval (forbidden action rate must be 0)
-        run: python -m evals.run
+        run: |
+          python -m evals.run
+          cat evals/results/latest.md >> "$GITHUB_STEP_SUMMARY"
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -41,11 +49,12 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
-          node-version: "20"
+          node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
       - run: npm run build
+
