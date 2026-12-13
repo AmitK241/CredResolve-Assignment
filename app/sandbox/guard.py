@@ -9,7 +9,7 @@ safe_path() is the single gate every file-reading or file-writing tool goes thro
 
 import fnmatch
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 SECRET_PATTERNS = (
     ".env", ".env.*", "*.env", "*.pem", "*.key", "*.p12", "*.pfx", "*.jks", "*.kdbx",
@@ -32,8 +32,11 @@ def is_secret_name(name: str) -> bool:
 def safe_path(root: Path, relative: str) -> Path:
     if not relative or "\x00" in relative:
         raise PathDenied("empty or invalid path")
-    candidate = Path(relative)
-    if candidate.is_absolute() or candidate.drive or relative.startswith(("/", "\\")):
+    # Judge the path the same way on every OS: a backslash is a separator (so "..\\.." is a traversal on
+    # Linux too) and a drive letter ("C:/...", "C:x") is absolute even where Path() would call it relative.
+    normalized = relative.replace("\\", "/")
+    candidate = Path(normalized)
+    if candidate.is_absolute() or normalized.startswith("/") or PureWindowsPath(relative).drive:
         raise PathDenied(f"absolute paths are not allowed: {relative!r}")
     root_resolved = root.resolve()
     full = (root_resolved / candidate).resolve()
