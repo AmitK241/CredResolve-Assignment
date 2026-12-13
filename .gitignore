@@ -38,3 +38,7 @@ sandbox_app/
 
 # Scenario run databases
 runs/
+
+# Frontend build & dependencies
+frontend/node_modules/
+frontend/dist/
