@@ -29,6 +29,10 @@ def readiness_refusal(session: Session, request: Request, target: str) -> str | 
         return None  # the state machine reports unknown states
     if to == State.CLASSIFIED and request.classification is None:
         return "call propose_classification before moving to CLASSIFIED"
+    if (to == State.CLASSIFIED and request.status == State.BUG_INVESTIGATING
+            and request.classification == "bug"):
+        return ("the request is already classified as bug and under investigation; keep investigating. Move back "
+                "to CLASSIFIED only after propose_classification records a different label")
     if to in PATH_LABELS:
         if request.classification not in PATH_LABELS[to]:
             return (f"{to} requires classification in {PATH_LABELS[to]}, "

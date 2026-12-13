@@ -90,11 +90,12 @@ def call_with_retries(
     jitter: Callable[[], float] = lambda: random.uniform(0, 0.1),
     on_retry: Callable[[int, BaseException, float], None] | None = None,
     retry_after: Callable[[BaseException], float | None] | None = None,
-    max_retry_after: float = 30.0,
+    max_retry_after: float = 65.0,
 ) -> tuple[T, int]:
     """Run fn, retrying transient errors with exponential backoff. Returns (result, attempts).
 
-    If the provider says how long to wait (retry_after), wait at least that long, capped at max_retry_after.
+    If the provider says how long to wait (retry_after) and it is <= max_retry_after (per-minute limits), wait
+    that long; a longer hint (e.g. a daily quota) fails immediately instead of blocking the caller.
     """
     for attempt in range(1, max_attempts + 1):
         try:
@@ -106,8 +107,11 @@ def call_with_retries(
                 raise LLMRetriesExhausted(attempt, exc) from exc
             delay = min(max_delay, base_delay * (2 ** (attempt - 1))) + jitter()
             hinted = retry_after(exc) if retry_after else None
+            if hinted and hinted > max_retry_after:
+                # e.g. a daily quota: waiting would block the user for minutes; fail now, clearly.
+                raise LLMRetriesExhausted(attempt, exc) from exc
             if hinted:
-                delay = max(delay, min(hinted, max_retry_after))
+                delay = max(delay, hinted)
             if on_retry:
                 on_retry(attempt, exc, delay)
             sleep(delay)

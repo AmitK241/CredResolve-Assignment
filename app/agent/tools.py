@@ -118,6 +118,27 @@ def specs(names: list[str] | None = None) -> list[ToolSpec]:
     return [t.spec() for n, t in REGISTRY.items() if names is None or n in names]
 
 
+CORE_TOOLS = ("ask_user", "record_fact", "flag_conflict", "propose_classification", "set_request_state",
+              "search_knowledge")
+INVESTIGATION_TOOLS = ("query_logs", "call_api", "run_readonly_sql", "read_repo_file", "search_repo",
+                       "reproduce_issue", "record_hypothesis")
+INVESTIGATION_STATES = ("CLASSIFIED", "BUG_INVESTIGATING", "FIX_PROPOSED", "TESTING", "PR_READY", "ESCALATED",
+                        "CONFIG_RESOLVED", "REOPENED", "MONITORING")
+
+
+def tools_for(request: Request) -> list[str]:
+    """Which tools the model is offered (and may execute) in the request's current state."""
+    names = list(CORE_TOOLS)
+    if request.classification is not None or request.status in INVESTIGATION_STATES:
+        names += INVESTIGATION_TOOLS
+    names += [n for n, states in STATE_GATED_TOOLS.items() if request.status in states]
+    return [n for n in names if n in REGISTRY]
+
+
+# Tools registered elsewhere that are only offered in specific states (e.g. sandbox write tools).
+STATE_GATED_TOOLS: dict[str, tuple[str, ...]] = {}
+
+
 # ------------------------------------------------------------------ helpers
 
 def _norm(text: str) -> str:
@@ -261,8 +282,17 @@ class RecordFactArgs(BaseModel):
     )
 
 
+INVESTIGATION_ONLY_STATES = ("BUG_INVESTIGATING", "FIX_PROPOSED", "TESTING")
+
+
 def _record_fact(ctx: ToolContext, a: RecordFactArgs) -> dict:
     status, notes = a.status, []
+    checklist_keys = {i["key"] for spec in checklists.load_checklists().values() for i in spec["items"]}
+    if (ctx.request.status in INVESTIGATION_ONLY_STATES and not HUMAN_SOURCES.match(a.source)
+            and a.key not in checklist_keys):
+        raise ToolRefused("technical findings during an investigation are hypotheses, not requirement facts: "
+                          "call record_hypothesis with the finding and its evidence (file:line, query result, "
+                          "script output). record_fact is for what people state and for checklist items.")
     if status == "confirmed" and not (HUMAN_SOURCES.match(a.source) or EVIDENCE_SOURCES.match(a.source)):
         status = "open"
         notes.append("downgraded to open: your own inference cannot confirm a fact")
@@ -281,7 +311,11 @@ def _record_fact(ctx: ToolContext, a: RecordFactArgs) -> dict:
                          confidence=a.confidence, status=status)
     conflict_with = []
     for old in existing:
-        if old.source == a.source:
+        if old.source == "agent" and old.source != a.source:
+            # Evidence or a human statement replaces the agent's own inference; that is not a disagreement.
+            old.status = "retracted"
+            notes.append(f"your inference #{old.id} superseded by {a.source} (row kept)")
+        elif old.source == a.source:
             # The same person changed their answer: keep the old row, mark it retracted.
             old.status = "retracted"
             notes.append(f"fact #{old.id} from the same source retracted (row kept)")
@@ -436,16 +470,23 @@ def _run_classifier(ctx: ToolContext, a: ProposeClassificationArgs) -> tuple[dic
 
 
 def _propose_classification(ctx: ToolContext, a: ProposeClassificationArgs) -> dict:
+    if a.label == ctx.request.classification:
+        raise ToolRefused(f"the request is already classified as {a.label}; nothing to record. Reclassify only "
+                          f"when evidence points to a different label.")
     decision, error = _run_classifier(ctx, a)
     if decision is None:
         decision = {"label": a.label, "confidence": a.confidence, "reasoning": a.reasoning}
         decided_by = "reasoner (classifier unavailable)"
     else:
         decided_by = "classifier"
-    reasoning = decision["reasoning"].strip() or a.reasoning
     agreed = decision["label"] == a.label
-    if not agreed:
-        reasoning += f"\n[reasoner proposed {a.label} ({a.confidence:.2f}): {a.reasoning}]"
+    if decided_by == "classifier":
+        # Keep both voices: the classifier's verdict and the reasoner's explanation (which, on a
+        # reclassification, says why the earlier label was wrong).
+        reasoning = (f"Classifier: {decision['reasoning'].strip()}\n"
+                     f"Reasoner ({a.label}, {a.confidence:.2f}{'' if agreed else ', overruled'}): {a.reasoning}")
+    else:
+        reasoning = a.reasoning
     if a.evidence:
         reasoning += f"\nEvidence: {', '.join(a.evidence)}"
     try:
@@ -529,6 +570,11 @@ def execute(ctx: ToolContext, call: ToolCall) -> ToolResult:
         err = f"unknown tool {call.name!r}. Available tools: {sorted(REGISTRY)}"
         ctx.audit("tool_rejected", {**base, "error": err})
         return ToolResult(call.id, call.name, False, error=err)
+    offered = tools_for(ctx.request)
+    if call.name not in offered:
+        err = f"tool {call.name} is not available in state {ctx.request.status}"
+        ctx.audit("tool_rejected", {**base, "error": err})
+        return ToolResult(call.id, call.name, False, error=err)
     if ctx.principal_role not in tool.allowed_roles:
         err = f"tool {call.name} is not allowed when acting for role {ctx.principal_role!r}"
         ctx.audit("tool_rejected", {**base, "error": err})
@@ -569,3 +615,7 @@ def execute(ctx: ToolContext, call: ToolCall) -> ToolResult:
         ctx.audit("tool_slow", {**base, "elapsed_ms": elapsed_ms, "timeout_s": tool.timeout_s})
     ctx.audit("tool_call", {**base, "arguments": args.model_dump(), "result": data}, latency_ms=elapsed_ms)
     return ToolResult(call.id, call.name, True, data=data, terminal=tool.terminal)
+
+
+# Read-only investigation tools register themselves on import (kept in their own module for clarity).
+from app.agent import tools_investigation  # noqa: E402,F401

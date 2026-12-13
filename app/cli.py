@@ -40,6 +40,10 @@ def _provider(args, name: str | None = None):
 
     if getattr(args, "mode", "live") == "replay":
         return get_provider(mode="replay", fixture=_fixture_path(args, name))
+    if getattr(args, "mode", "live") == "resume":
+        from app.llm.replay import ResumeProvider
+
+        return ResumeProvider(_fixture_path(args, name), get_provider(mode="live"))
     provider = get_provider(mode="live")
     return RecordingProvider(provider) if getattr(args, "record", None) else provider
 
@@ -177,7 +181,9 @@ def main(argv: list[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     def llm_flags(p, default_mode="replay"):
-        p.add_argument("--mode", choices=["replay", "live"], default=default_mode)
+        p.add_argument("--mode", choices=["replay", "live", "resume"], default=default_mode,
+                       help="replay (default, no network) | live (Groq) | resume (replay the fixture's calls, "
+                            "then continue live; use with --record)")
         p.add_argument("--fixture", help="recorded fixture to replay")
         p.add_argument("--record", help="live mode: save the Groq responses to this fixture file")
         p.add_argument("--db", help="database URL (default: DATABASE_URL, or a fresh runs/*.db for scenarios)")

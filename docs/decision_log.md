@@ -252,3 +252,43 @@ scripted (project rule 5).
 - Before classification, the context shows every checklist with its status, so facts use canonical keys.
 - `flag_conflict` deterministically preserves both positions as fact rows (with sources) under one key and
   auto-routes the decision question to the approver; `ask_user` refuses conflict questions to anyone else.
+
+---
+
+## D-010 — Read-only investigation tools, layered SQL safety, state-gated tool offers (Phase 5)
+
+**Date:** 2026-12-13
+**Status:** Accepted
+
+**Decision.** Investigation runs through seven read-only tools over the sandbox only: `query_logs`, `call_api`
+(GET, allowlisted paths, in-process TestClient so no network), `run_readonly_sql`, `read_repo_file`, `search_repo`,
+`reproduce_issue` (allowlisted scripts, on a temp copy of the DB, env scrubbed of keys/tokens) and
+`record_hypothesis` (hypotheses + evidence in `investigations`; "supported"/"rejected"/"confirmed" require
+evidence). They are offered to the model only once a request is classified (`tools_for(request)`), and
+`execute()` refuses any tool not offered in the current state, so a model cannot call them early.
+
+**SQL: three layers, not one.** (1) our lexer: one statement, starts with SELECT/WITH, no write/DDL/PRAGMA/ATTACH
+keyword after stripping comments and string literals; (2) SQLite's authorizer callback allows only SELECT/READ/
+FUNCTION/RECURSIVE at compile time, so a write that fooled the lexer is still denied by SQLite's own parser;
+(3) the connection is `mode=ro` with `PRAGMA query_only=ON`. A progress handler aborts slow queries. Rejected:
+regex-only filtering (bypassable), a full SQL parser dependency (heavier than the authorizer, which is the real parser).
+
+**Paths.** One gate, `app/sandbox/guard.safe_path`: relative only, resolved (symlinks followed) inside the root,
+no `.git`/`.ssh`/venv dirs, no secret-pattern names (`.env*`, `*.pem`, `*.key`, `id_rsa*`, `*secret*`, ...).
+Denials are audited as `security_denied`. Phase 6's write tools reuse the same gate.
+
+**Reclassification.** `classification_history` is append-only; a new label appends a row with the classifier's
+verdict *and* the reasoner's explanation (which must say why the earlier label was wrong), and the audit action
+is `reclassification`.
+
+**Autonomous continuation.** Investigation needs more than 8 steps. Instead of raising the per-turn step cap
+(which bounds runaway loops), `app/agent/worker.should_continue` lets the caller resume the agent without a
+human message while the request is in BUG_INVESTIGATING and the investigation has no supported cause plus a
+ruled-out alternative yet. Callers bound the number of continuations.
+
+**Rate/quota handling (live runs).** A provider wait hint ≤ 65 s (per-minute limits) is honoured; a longer one
+(daily quota) fails immediately with a clear `llm_error` instead of blocking the user for minutes. The free
+tier's daily caps (200k tokens/day per model) on `openai/gpt-oss-120b` and then `openai/gpt-oss-20b` were
+exhausted while trying to record scenario 1, so Phase 5 tests use scripted FakeProvider responses instead of
+recordings (see D-011). `qwen/qwen3.8-27b` was tried and rejected: 7k input tokens/minute and a poorer first question.
+Models remain a `.env` choice; nothing in code names a model.

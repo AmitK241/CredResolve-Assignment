@@ -81,3 +81,19 @@ def _no_network(monkeypatch):
         return real_connect(self, address)
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
+
+
+@pytest.fixture(scope="session")
+def sandbox_clone(tmp_path_factory):
+    """A seeded clone of the sandbox at the scenario baseline (bugs present). Never the working sandbox."""
+    import subprocess
+    import sys
+
+    from app.config import get_settings
+
+    target = tmp_path_factory.mktemp("sandbox") / "sandbox_app"
+    src = get_settings().sandbox_path
+    subprocess.run(["git", "-c", "core.longpaths=true", "clone", "-q", str(src), str(target)], check=True)
+    subprocess.run(["git", "-C", str(target), "checkout", "-q", "scenario-baseline"], check=True)
+    subprocess.run([sys.executable, "-m", "collections_api.seed"], cwd=target, check=True, capture_output=True)
+    return target

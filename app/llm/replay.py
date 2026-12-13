@@ -103,6 +103,27 @@ class ReplayProvider:
         return len(self.calls) - self.position
 
 
+class ResumeProvider:
+    """Replay a recorded prefix, then continue live; everything is re-recorded into one fixture."""
+
+    def __init__(self, fixture: Path | dict, live: LLMProvider):
+        self.replay = ReplayProvider(fixture)
+        self.fixture = self.replay.fixture
+        self.recorder = RecordingProvider(live)
+        self.name = live.name
+        self.calls = self.recorder.calls
+
+    def complete(self, system, messages, tools, model, max_tokens, tool_choice=None) -> LLMResponse:
+        if self.replay.remaining > 0:
+            rec = self.replay.calls[self.replay.position]
+            self.recorder.calls.append(rec)
+            return self.replay.complete(system, messages, tools, model, max_tokens, tool_choice)
+        return self.recorder.complete(system, messages, tools, model, max_tokens, tool_choice)
+
+    def save(self, path: Path, **meta) -> None:
+        self.recorder.save(path, **meta)
+
+
 def settings_for_replay(fixture: dict, base=None):
     """Settings whose model names match the recording, so replay needs no .env."""
     from dataclasses import replace

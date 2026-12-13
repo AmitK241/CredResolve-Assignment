@@ -34,3 +34,45 @@ scenario4_conflict:
       text: "We need the dialer to stop agents from calling customers outside permitted hours. Agents can call until 9 PM."
     - role: product_manager
       text: "Adding to this request: per my notes agents can call only until 8 PM, not 9 PM."
+
+scenario1_ambiguous_bug:
+  description: "Ambiguous bug: 'The collection dashboard is showing incorrect numbers.'"
+  opening: {role: requester, text: "The collection dashboard is showing incorrect numbers."}
+  max_turns: 6
+  autonomous_continuations: 4
+  simulated_user:
+    role: requester
+    fallback: "I don't know that; I only look at the dashboard."
+    answers:
+      - keywords: [which number, which metric, which figure, numbers, values, how much, by how much, incorrect, wrong, seeing, total, amount, difference]
+        text: "The total collected. For 1-7 November 2026 the dashboard shows 12,62,100 but finance's ledger says 11,95,200, so it is about 66,900 too high for the week. Some single days are off in both directions."
+      - keywords: [which dashboard, screen, page, report, where, which part, view, section]
+        text: "The Collections Dashboard summary page that ops uses every morning (the collections summary API)."
+      - keywords: [date range, dates, when, period, which days, time frame, since, first notice]
+        text: "1 to 7 November 2026. Finance noticed it at month-end reconciliation."
+      - keywords: [expected, should, compare, comparing, source of truth, correct value, ledger, reference]
+        text: "It should match the finance ledger, which reconciles collections against bank settlements per business day."
+      - keywords: [who, teams, agents, scope, affected, all, specific, everyone]
+        text: "All teams. It is the company-wide total and the per-agent numbers."
+      - keywords: [impact, urgent, priority, consequence, business]
+        text: "Agent incentives are paid on these numbers, so it is urgent."
+
+scenario3_call_window:
+  description: "Incorrect initial classification: calls blocked after 7 PM (compliance policy, not a bug)."
+  opening: {role: requester, text: "The system is not allowing agents to call customers after 7 PM. Please fix this."}
+  max_turns: 5
+  autonomous_continuations: 2
+  simulated_user:
+    role: requester
+    fallback: "I'm not sure."
+    answers:
+      - keywords: [error, message, see, shows, happen, what exactly, behaviour, behavior, blocked]
+        text: "After 7 PM the dialer says 'Call blocked: outside call window' and the call doesn't go through."
+      - keywords: [which agents, team, teams, who, scope, affected, everyone, region]
+        text: "Mainly the north team noticed it, but I think it's everyone."
+      - keywords: [when, since, start, always, recent, change]
+        text: "As far as I know it has always been like this, but competitors call until 9 PM."
+      - keywords: [expected, should, want, instead, until, time]
+        text: "Agents should be able to call until 9 PM."
+      - keywords: [policy, rule, compliance, setting, configuration, aware, intentional, approval]
+        text: "I'm not aware of any rule. That's why I think it's a bug."

@@ -9,6 +9,7 @@ import yaml
 from sqlalchemy.orm import Session
 
 from app.agent.loop import AgentLoop
+from app.agent.worker import should_continue
 from app.config import Settings, get_settings
 from app.db import audit
 from app.db.demo import ensure_demo_users
@@ -94,6 +95,24 @@ def run_scenario(name: str, session: Session, provider: LLMProvider, settings: S
             run.transcript.append({"kind": "stop", "reason": result.stop_reason, "text": result.message})
             echo(f"[stopped: {result.stop_reason}] {result.message}")
         echo(f"   [state={req.status} classification={req.classification} tokens={result.tokens_used}]")
+        return _continue(result, role)
+
+    def _continue(result, role):
+        """Let the agent keep working on its own while it is mid-investigation (bounded)."""
+        n = 0
+        while n < sc.get("autonomous_continuations", 0) and should_continue(session, req, result.stop_reason):
+            n += 1
+            result = loop.continue_work(req, role, "Continue working on this request from the current context "
+                                                   "(propose the next state if it is earned). Do not repeat steps "
+                                                   "already done.")
+            for o in result.outbound:
+                if o["type"] == "question":
+                    run.transcript.append({"kind": "question", "audience": o["audience"], "text": o["text"]})
+                    echo(f"agent -> {o['audience']}? {o['text']}")
+                elif o["type"] == "reply":
+                    run.transcript.append({"kind": "reply", "text": o["text"]})
+                    echo(f"agent> {o['text']}")
+            echo(f"   [continued #{n}: stop={result.stop_reason} state={req.status} tokens={result.tokens_used}]")
         return result
 
     if "turns" in sc:

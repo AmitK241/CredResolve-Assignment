@@ -84,11 +84,18 @@ class AgentLoop:
         self.session.commit()
         return self.run(request, principal_role)
 
+    def continue_work(self, request: Request, principal_role: str, note: str) -> TurnResult:
+        """Autonomous continuation (no human message): used while the agent works through an investigation."""
+        self.session.add(ConversationMessage(request_id=request.id, role="user", content=note,
+                                             author="system:continue"))
+        self._audit(request, "autonomous_continue", {"note": note}, actor="system")
+        self.session.commit()
+        return self.run(request, principal_role)
+
     def run(self, request: Request, principal_role: str = "requester") -> TurnResult:
         _, reasoner = self.settings.require_models()
         system = load_prompt("system")
         budget = self.settings.token_budget_per_request
-        tool_specs = toolreg.specs(self.tool_names)
         working: list[dict[str, Any]] = []  # this turn's assistant tool calls and tool results
         outbound: list[dict[str, Any]] = []
 
@@ -101,6 +108,7 @@ class AgentLoop:
                                   "A human needs to review before more work is done.", step - 1, outbound)
 
             messages = build_messages(self.session, request) + working
+            tool_specs = toolreg.specs(self.tool_names or toolreg.tools_for(request))
             try:
                 resp = self.provider.complete(system, messages, tool_specs, reasoner,
                                               max_tokens=min(MAX_OUTPUT_TOKENS, remaining))
