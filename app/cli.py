@@ -81,6 +81,14 @@ def cmd_scenario(args) -> int:
     return 0
 
 
+def cmd_init_demo(args) -> int:
+    session = configure(args.db)()
+    users = ensure_demo_users(session)
+    for role, user in users.items():
+        print(f"X-User-Id {user.id}: {user.name} ({role})")
+    return 0
+
+
 def cmd_chat(args) -> int:
     if args.mode == "replay":
         data = json.loads(_fixture_path(args).read_text(encoding="utf-8"))
@@ -205,6 +213,10 @@ def main(argv: list[str] | None = None) -> int:
     au.add_argument("--full", action="store_true", help="include full prompts/messages")
     au.add_argument("--db", help="database URL")
     au.set_defaults(fn=cmd_audit)
+
+    ini = sub.add_parser("init-demo", help="create the database tables and one demo user per role (for the API/UI)")
+    ini.add_argument("--db", help="database URL (default: DATABASE_URL)")
+    ini.set_defaults(fn=cmd_init_demo)
 
     df = sub.add_parser("demo-fix", help="offline scripted demo of the worktree fix loop (scenario 5)")
     df.set_defaults(fn=lambda a: __import__("app.demo.fix_demo", fromlist=["run"]).run())

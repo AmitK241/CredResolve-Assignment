@@ -17,8 +17,14 @@ Plain list of what is not built, what is weak, and what I would do next.
 - **Live recordings.** Scenarios 1, 3 and 5 were never completed against Groq: the free tier's 200k tokens/day
   cap on both gpt-oss models ran out mid-recording. Scenarios 2 and 4 have real recordings (Phase 4).
 - **Real GitHub pull requests.** `create_pull_request` writes a patch file and a PR description locally only.
-- **Observability and chaos tests (Phase 9).** No JSON logging with request ids, no timeline endpoint, no
-  chaos test suite. Retry, malformed-tool-JSON handling and token budgets are implemented and unit-tested.
+- **Observability and chaos tests (Phase 9).** No JSON logging with request ids and no chaos test suite. A
+  timeline endpoint (`/api/requests/{id}/timeline`) and the UI's audit tab read the audit log. Retry,
+  malformed-tool-JSON handling and token budgets are implemented and unit-tested.
+- **Live chat in the browser.** The UI's chat runs offline only: a replayed Groq recording for scenario 2,
+  scripted model responses for scenarios 1 and 3, and a simple keyword-based fallback for any other text. The
+  agent loop, tools, state machine and audit log are real. Live model chat is CLI-only (`app.cli chat --mode live`).
+- **Deployment packaging.** Runs locally (uvicorn + Vite). No Dockerfile or hosted deployment.
+- **Demonstration video.** Not recorded yet.
 - **Authentication.** `X-User-Id` header identifies the user; there is no login or token. Fine for a demo,
   not for real use.
 
