@@ -1,5 +1,7 @@
 # Autonomous Product & Engineering Agent
 
+[![CI](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml/badge.svg)](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml)
+
 An LLM agent for business and operations teams. A user writes a vague request such as *"the collection dashboard
 is showing incorrect numbers"*. The agent asks only the questions that are actually missing, classifies the
 request, investigates bugs with read-only tools against a sandbox app, fixes them in an isolated git worktree,
