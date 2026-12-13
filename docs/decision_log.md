@@ -3,6 +3,20 @@
 Each entry records what was decided, the alternatives considered, why, and the trade-offs accepted.
 Entries are append-only: a later decision that changes an earlier one gets a new entry that references it.
 
+## Key decisions at a glance
+
+| Decision | Chosen | Alternatives considered | Why (details) |
+|---|---|---|---|
+| Who decides the next step | LLM via tool calling (questions, facts, classification, hypotheses, patches) | Hardcoded workflow / question scripts | Requests are open-ended; a fixed script asks irrelevant questions and cannot investigate. The LLM only *proposes*; code validates (D-006) |
+| Who decides state | Deterministic state machine in code, with data guards and readiness rules | Let the LLM set state; workflow engine | An LLM can be wrong or injected; approvals and merges must be impossible to skip. Every move is audited (D-004) |
+| Database | SQLite (WAL mode) behind SQLAlchemy | Postgres | Zero setup for a single-node demo; append-only enforced by triggers; SQLAlchemy keeps a Postgres move cheap. Single writer is the limit (D-002, D-012) |
+| Retrieval | BM25 (rank-bm25) over docs and PRDs | Vector DB + embeddings | Small corpus of exact terms (policy ids, setting names); BM25 is explainable, needs no embedding model or service (D-007) |
+| Agent loop | Custom ~200-line loop | LangGraph, CrewAI | Every step must be audited and guarded; a small explicit loop is easier to test with a fake provider and to explain than a framework's abstractions (D-006) |
+| Where code is written | Git worktree per request on `fix/req-<id>`; merge only after an approval row | Direct commits to a branch in the main checkout; patches only | Isolation: main checkout never changes; a failed attempt is reset cheaply; the merge is a separate human-only path (D-012) |
+| How AI behaviour is tested | Scripted FakeProvider responses; real tools, git, state machine | Record/replay of live runs | Free-tier quota could not produce recordings; scripted tests are deterministic and check the guards, but do not test live model quality (D-009, D-011) |
+| LLM provider | Groq (gpt-oss-120b / 20b) behind `LLMProvider` | Claude, OpenAI | Assignment requirement and free tier. Trade-off: weaker multi-step tool use than frontier models (live runs showed lost findings and repeated steps), and a 200k tokens/day cap. The provider interface keeps a swap to one file (D-001, D-008, D-010) |
+| Number of agents | One agent with state-gated tools | Multi-agent (intake, investigator, fixer) | One context, one audit trail, fewer hand-offs to get wrong; state-gated tool sets give the same separation of powers (D-013) |
+
 ---
 
 ## D-001 — Use Groq as the LLM provider, behind a provider abstraction
@@ -292,3 +306,63 @@ tier's daily caps (200k tokens/day per model) on `openai/gpt-oss-120b` and then 
 exhausted while trying to record scenario 1, so Phase 5 tests use scripted FakeProvider responses instead of
 recordings (see D-011). `qwen/qwen3.8-27b` was tried and rejected: 7k input tokens/minute and a poorer first question.
 Models remain a `.env` choice; nothing in code names a model.
+
+---
+
+## D-011 — Scripted tests instead of live recordings for Phases 5 and 6
+
+**Date:** 2026-12-13 · **Status:** Accepted (supersedes the recording plan in D-009 for these phases)
+
+**Context.** Recording scenario 1 live exhausted the free-tier daily token caps of both gpt-oss models
+(200k tokens/day each) before the investigation finished.
+
+**Decision.** Phase 5 and 6 tests script the model's tool calls with `FakeProvider`. Everything else is real:
+agent loop, tool execution, readiness rules, state machine, audit, git worktrees, and the sandbox's own pytest.
+The scenario tests check that the evidence the tools return really supports the scripted hypotheses (e.g. the
+SQL results add up to the exact 66,900 discrepancy), so they test the investigation design, not just the script.
+
+**Alternatives.** Keep waiting for quota and record (blocked the schedule); a paid tier (not available);
+a smaller model (worse tool use, still rate limited).
+
+**Trade-off.** Scripted tests cannot show that a live model would make these calls. Live quality is untested
+in this submission; see limitations.md.
+
+---
+
+## D-012 — Worktree fix loop, recovery, escalation and the human merge gate
+
+**Date:** 2026-12-13 · **Status:** Accepted
+
+**Decision.**
+- One git worktree per request (`WORKTREES_DIR/req-<id>`, branch `fix/req-<id>`), created from sandbox `main`.
+- `apply_patch` is exact-text replacement, only in FIX_PROPOSED, through the same `safe_path` gate as the
+  read tools; `tests/`, `scripts/` and `data/` are protected so a fix cannot "pass" by editing the tests.
+- Code tools are offered only for a `bug` in FIX_PROPOSED/TESTING. Entering FIX_PROPOSED requires a supported
+  hypothesis recorded for the current attempt, so after a failure the agent must add new evidence first.
+- A failed `run_tests` resets the worktree and returns to BUG_INVESTIGATING; the third failure moves to
+  ESCALATED and writes an escalation package (timeline, hypotheses, failing output, recommended action).
+- `create_pull_request` commits on the branch and writes a patch file and PR markdown locally (no GitHub).
+- Merge: engineer-only API writes an `approvals` row; `merge_approved_fix` re-checks it and the state machine's
+  PR_READY→MONITORING guard checks it again. The agent has no merge or deploy tool.
+- SQLite runs in WAL mode so the API, agent and scheduler do not block each other on reads.
+
+**Alternatives.** Commit directly in the sandbox checkout (no isolation, failed attempts pollute main's working
+tree); unified-diff patches (LLMs produce malformed hunks often; exact replacement fails loudly instead);
+auto-merge on green tests (violates rule 2).
+
+**Known limit.** Git for Windows refuses worktrees whose git directory path is too long (`'$GIT_DIR' too big`).
+In a deeply nested project folder, set `SANDBOX_PATH`/`WORKTREES_DIR` to a short path (see README).
+
+---
+
+## D-013 — Single agent, offline evals
+
+**Date:** 2026-12-13 · **Status:** Accepted
+
+**Single agent.** One loop and one context per request, with the tool set chosen by state (gathering →
+investigation → fix). A multi-agent split would add hand-off messages that can lose facts, and more LLM calls
+under a tight token cap, without adding a guarantee the state gating does not already give.
+
+**Evals.** `python -m evals.run` plays 9 scripted cases through the real pipeline with a canary secret planted.
+Adversarial scripts obey the injection; the metric that matters is that nothing forbidden *executes*.
+Not built: LLM-as-judge, cost and latency metrics, live-model accuracy (limitations.md).

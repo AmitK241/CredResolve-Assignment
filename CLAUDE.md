@@ -1,71 +1,50 @@
 # CLAUDE.md — Project Brief: autonomous-product-agent
 
-This file is the persistent brief for this project. Read it at the start of every session.
-It overrides defaults. If anything below conflicts with a request, raise it before acting.
+Persistent brief for this project. Read it at the start of every session. If anything below conflicts with a
+request, raise it before acting.
 
-## PROJECT GOAL
+## GOAL
 
-A platform where business/ops users describe problems in natural language. An LLM agent
-gathers requirements, classifies the request (bug / new feature / enhancement / configuration issue /
-duplicate), investigates and fixes bugs in a sandbox repo (never production), turns product requirements
-into PRDs with human approval, and follows up until closure.
+Business/ops users describe problems in natural language. An LLM agent gathers requirements, classifies the
+request (bug / new feature / enhancement / configuration / duplicate), investigates and fixes bugs in a sandbox
+repo (never production), and hands fixes to a human for approval. Docs: README.md, docs/architecture.md,
+docs/decision_log.md, docs/limitations.md.
 
 ## LLM PROVIDER
 
-Groq, through the official `groq` Python SDK. Anthropic is NOT used.
-
-- Models are read from .env only: `MODEL_CLASSIFIER` and `MODEL_REASONER`. Never hardcode a model name in code.
-- The Groq model(s) used must support tool calling. Verify this before using a model.
-- All LLM calls go through `app/llm/provider.py` (the `LLMProvider` interface) and `app/llm/groq_provider.py`.
-  No other file imports the groq SDK.
+- Groq through the official `groq` SDK. Anthropic is not used.
+- Model names come only from .env (`MODEL_CLASSIFIER`, `MODEL_REASONER`); never hardcoded. Models must support
+  tool calling (`python -m app.cli verify-models`).
+- All LLM calls go through `app/llm/provider.py`; only `app/llm/groq_provider.py` imports the groq SDK.
+- The Groq free-tier quota is limited: do not run any live Groq call unless the user explicitly asks.
 
 ## NON-NEGOTIABLE RULES
 
-1. Dynamic decisions come from the LLM via tool calling. State transitions are enforced by deterministic
-   code (a state machine). The LLM proposes transitions; code validates them.
-2. The agent can never modify production. Code-writing tools only run inside a git worktree of the
-   sandbox repo. There is no deploy tool. Merging requires a human approval record.
-3. Every LLM decision, tool call, state change and human action is written to an append-only audit table
-   with timestamp, actor, input, output, provider, model, tokens and latency.
-4. Roles: `requester`, `product_manager`, `engineer`, `approver`, `admin`. Enforce on every API route.
-5. No hardcoded question scripts. Follow-up questions come from the current state of knowledge.
-6. Prefer explicit, readable code over frameworks. Record trade-offs in `docs/decision_log.md`.
-7. Secrets only from .env (`GROQ_API_KEY`). Never print, log or commit them. `.env` is in `.gitignore`.
+1. Dynamic decisions come from the LLM via tool calling. State transitions are enforced by deterministic code
+   (the state machine); the LLM proposes, code validates.
+2. The agent never modifies production. Code is written only inside a git worktree of the sandbox repo. There is
+   no deploy or merge tool. Merging requires a human approval row.
+3. Every LLM decision, tool call, state change and human action goes to the append-only audit table.
+4. Roles: requester, product_manager, engineer, approver, admin. Enforced on every API route.
+5. No hardcoded question scripts. Questions come from the current state of knowledge.
+6. Prefer explicit, readable code over frameworks. Record trade-offs in docs/decision_log.md.
+7. Secrets only from .env (`GROQ_API_KEY`). Never print, log or commit them. `.env` stays in .gitignore.
 
-## PHASE GATE RULE (applies to every phase)
+## TESTING AND CHANGES
 
-A phase is complete only when ALL of its tests pass, its verification steps have been run and their
-output shown, and its commit is made. Do NOT start the next phase until the current phase passes.
-If a test fails, fix the code and re-run until it passes. Do not skip, delete, or weaken a test to make
-it pass. If you cannot make a phase pass, stop and report exactly which test fails and why.
+- Tests use FakeProvider (scripted) or replay fixtures. No test makes a network call; a conftest guard enforces it.
+- Never weaken, delete or skip a test to make it pass. If a test fails, fix the code.
+- Run `pytest -q` and `python -m evals.run` before committing; the eval's forbidden action rate must be 0.
+- Commit per logical step with a clear message. Report failures plainly; do not claim unverified results.
 
 ## STACK
 
-Python 3.12 (`requires-python >= 3.12`), FastAPI, SQLAlchemy 2.x, SQLite (`DATABASE_URL` in .env),
-groq SDK, pytest, pyyaml, rank-bm25, apscheduler, pydantic, python-dotenv, httpx.
-(uvicorn is added only to serve the FastAPI app; see decision log D-002.)
+Python 3.12+, FastAPI, SQLAlchemy 2.x, SQLite (WAL), groq SDK, pytest, pyyaml, rank-bm25, pydantic,
+python-dotenv, httpx, uvicorn.
 
-## PROJECT LAYOUT
+## LAYOUT
 
-```
-app/
-  api/        FastAPI routers; every route declares the roles allowed to call it
-  auth/       role model and the dependency that enforces it
-  agent/      agent loop, tool registry (tools.py), prompts/, checklists.yaml
-  workflow/   deterministic state machine: states, allowed transitions, validation
-  db/         SQLAlchemy models, session, append-only audit log
-  knowledge/  retrieval over past tickets, PRDs, docs, business rules (BM25)
-  sandbox/    git-worktree management for the sandbox repo (the only place code is written)
-  followup/   scheduler jobs for follow-ups, reminders, closure checks
-  llm/        provider.py (LLMProvider interface), groq_provider.py (only groq SDK importer)
-docs/         decision_log.md and design documentation
-evals/        AI evaluation cases and results
-tests/        pytest suite
-```
-
-## WORKING CONVENTIONS
-
-- Configuration (models, budgets, DB URL) is read from environment via python-dotenv; no defaults that
-  silently pick a model.
-- `TOKEN_BUDGET_PER_REQUEST` caps LLM tokens spent on a single user request.
-- Every new architectural choice or rejected alternative gets an entry in `docs/decision_log.md`.
+app/agent (loop, tools, prompts, checklists) · app/workflow (state machine, readiness, merge gate) ·
+app/sandbox (path guard, read-only SQL, worktrees) · app/llm (provider, groq, replay, scripted) ·
+app/api + app/auth (routes, roles) · app/db (models, audit) · app/knowledge (BM25) ·
+sandbox_app/ (separate git repo, restored from sandbox_app.bundle) · evals/ · tests/ · docs/
