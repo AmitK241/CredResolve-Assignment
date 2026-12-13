@@ -2,17 +2,17 @@
 
 from fastapi.testclient import TestClient
 
-from app.api.main import create_app
 from app.db.demo import ensure_demo_users
 
 
-def _client(session) -> TestClient:
+def _client(session, api_client) -> TestClient:
+    # api_client serves the per-test database (conftest), never the real app.db.
     ensure_demo_users(session)
-    return TestClient(create_app())
+    return api_client
 
 
-def test_read_endpoints_and_safety_guard(session):
-    c = _client(session)
+def test_read_endpoints_and_safety_guard(session, api_client):
+    c = _client(session, api_client)
     h = {"X-User-Id": "1"}
 
     sm_res = c.get("/api/state-machine", headers=h)
@@ -34,8 +34,8 @@ def test_read_endpoints_and_safety_guard(session):
     assert secret.status_code == 200 and secret.json()["allowed"] is False
 
 
-def test_offline_chat_and_timeline(session):
-    c = _client(session)
+def test_offline_chat_and_timeline(session, api_client):
+    c = _client(session, api_client)
     h = {"X-User-Id": "1"}
 
     req = c.post("/api/requests", json={"raw_text": "We need AI to improve agent productivity."}, headers=h)
