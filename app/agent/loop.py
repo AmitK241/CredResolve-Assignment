@@ -168,8 +168,12 @@ class AgentLoop:
 
             if terminal:
                 questions = [o["text"] for o in ctx.outbound if o["type"] == "question"]
-                return self._stop(request, "question", questions[-1] if questions else (resp.text or ""),
-                                  step, outbound)
+                if questions:
+                    return self._stop(request, "question", questions[-1], step, outbound)
+                if request.status == "ESCALATED":
+                    return self._stop(request, "escalated", "Escalated to a human engineer after repeated failed "
+                                      "fix attempts; see the escalation package.", step, outbound)
+                return self._stop(request, "terminal", resp.text or "", step, outbound)
 
         return self._stop(request, "step_limit",
                           f"Stopped after {self.max_steps} steps without reaching a decision. "

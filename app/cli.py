@@ -206,6 +206,9 @@ def main(argv: list[str] | None = None) -> int:
     au.add_argument("--db", help="database URL")
     au.set_defaults(fn=cmd_audit)
 
+    df = sub.add_parser("demo-fix", help="offline scripted demo of the worktree fix loop (scenario 5)")
+    df.set_defaults(fn=lambda a: __import__("app.demo.fix_demo", fromlist=["run"]).run())
+
     vm = sub.add_parser("verify-models", help="check configured models support tool calling (live)")
     vm.set_defaults(fn=cmd_verify_models, mode="live")
     lm = sub.add_parser("list-models", help="list model ids available to this Groq key (live)")

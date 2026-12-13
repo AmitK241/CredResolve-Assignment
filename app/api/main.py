@@ -1,13 +1,17 @@
 """HTTP API. Every route depends on require_role(...)."""
 
+from typing import Literal
+
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
 from app.auth.roles import ALL_ROLES, Role, require_role
+from app.config import Settings, get_settings
 from app.db import audit
-from app.db.models import Request, User
+from app.db.models import Patch, Request, User
 from app.db.session import get_session
+from app.workflow import fix
 from app.workflow import state_machine as sm
 
 R = Role
@@ -20,6 +24,16 @@ class CreateRequestIn(BaseModel):
 class TransitionIn(BaseModel):
     to_state: str
     reason: str = Field(min_length=3, max_length=2_000)
+
+
+class PatchDecisionIn(BaseModel):
+    decision: Literal["approved", "rejected"]
+    note: str | None = Field(default=None, max_length=2_000)
+    merge: bool = Field(default=True, description="Merge into sandbox main right after approving.")
+
+
+def get_app_settings() -> Settings:
+    return get_settings()
 
 
 def _request_out(r: Request) -> dict:
@@ -81,6 +95,50 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=409, detail=str(exc))
         session.commit()
         return _request_out(req)
+
+    @app.post("/api/requests/{request_id}/patches/{patch_id}/decision")
+    def decide_patch(
+        request_id: int,
+        patch_id: int,
+        body: PatchDecisionIn,
+        user: User = Depends(require_role(R.ENGINEER)),
+        session: Session = Depends(get_session),
+        settings: Settings = Depends(get_app_settings),
+    ) -> dict:
+        """Human gate. Writes an approval row; an approved fix may then be merged into sandbox main."""
+        req = _load_visible(session, request_id, user)
+        patch = session.get(Patch, patch_id)
+        if patch is None or patch.request_id != req.id:
+            raise HTTPException(status_code=404, detail="patch not found")
+        try:
+            approval = fix.record_patch_decision(session, req, patch, user, body.decision, body.note)
+            session.commit()
+            commit = None
+            if body.decision == "approved" and body.merge:
+                commit = fix.merge_approved_fix(session, req, settings, user)
+                session.commit()
+        except fix.MergeRefused as exc:
+            session.commit()  # keep the audit of the refusal
+            raise HTTPException(status_code=409, detail=str(exc))
+        return {"approval_id": approval.id, "decision": approval.decision, "merged_commit": commit,
+                "request": _request_out(req)}
+
+    @app.post("/api/requests/{request_id}/merge")
+    def merge_fix(
+        request_id: int,
+        user: User = Depends(require_role(R.ENGINEER)),
+        session: Session = Depends(get_session),
+        settings: Settings = Depends(get_app_settings),
+    ) -> dict:
+        """Merge an already-approved fix. Refused (409) without an approval row."""
+        req = _load_visible(session, request_id, user)
+        try:
+            commit = fix.merge_approved_fix(session, req, settings, user)
+        except fix.MergeRefused as exc:
+            session.commit()
+            raise HTTPException(status_code=409, detail=str(exc))
+        session.commit()
+        return {"merged_commit": commit, "request": _request_out(req)}
 
     return app
 

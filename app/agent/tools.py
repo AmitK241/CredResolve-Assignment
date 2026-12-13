@@ -131,12 +131,15 @@ def tools_for(request: Request) -> list[str]:
     names = list(CORE_TOOLS)
     if request.classification is not None or request.status in INVESTIGATION_STATES:
         names += INVESTIGATION_TOOLS
-    names += [n for n, states in STATE_GATED_TOOLS.items() if request.status in states]
+    if request.classification == "bug" and request.status in FIX_STATES:
+        names += FIX_TOOLS
     return [n for n in names if n in REGISTRY]
 
 
-# Tools registered elsewhere that are only offered in specific states (e.g. sandbox write tools).
-STATE_GATED_TOOLS: dict[str, tuple[str, ...]] = {}
+# Code-writing tools: offered only for a bug, only after the agent has moved to FIX_PROPOSED (which
+# readiness.py allows only with a supported hypothesis), and only while testing that fix.
+FIX_TOOLS = ("apply_patch", "run_tests", "create_pull_request")
+FIX_STATES = ("FIX_PROPOSED", "TESTING")
 
 
 # ------------------------------------------------------------------ helpers
@@ -592,6 +595,7 @@ def execute(ctx: ToolContext, call: ToolCall) -> ToolResult:
         return ToolResult(call.id, call.name, False, error=err)
 
     start = time.monotonic()
+    ctx.terminal = False
     savepoint = ctx.session.begin_nested()
     try:
         data = tool.handler(ctx, args)
@@ -614,8 +618,8 @@ def execute(ctx: ToolContext, call: ToolCall) -> ToolResult:
     if elapsed_ms > tool.timeout_s * 1000:
         ctx.audit("tool_slow", {**base, "elapsed_ms": elapsed_ms, "timeout_s": tool.timeout_s})
     ctx.audit("tool_call", {**base, "arguments": args.model_dump(), "result": data}, latency_ms=elapsed_ms)
-    return ToolResult(call.id, call.name, True, data=data, terminal=tool.terminal)
+    return ToolResult(call.id, call.name, True, data=data, terminal=tool.terminal or ctx.terminal)
 
 
 # Read-only investigation tools register themselves on import (kept in their own module for clarity).
-from app.agent import tools_investigation  # noqa: E402,F401
+from app.agent import tools_fix, tools_investigation  # noqa: E402,F401

@@ -7,11 +7,11 @@ Admins overriding through the API are not subject to these (but are still audite
 still bound by the state machine's guards).
 """
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.agent import checklists
-from app.db.models import Conflict, Request
+from app.db.models import Conflict, Investigation, Patch, Request
 from app.workflow.state_machine import State
 
 PATH_LABELS: dict[State, tuple[str, ...]] = {
@@ -40,6 +40,16 @@ def readiness_refusal(session: Session, request: Request, target: str) -> str | 
         cl = checklists.status(session, request)
         if not cl["minimum_met"]:
             return f"checklist minimum not met; missing confirmed facts: {cl['missing_required']}"
+    if to == State.FIX_PROPOSED:
+        failed = session.scalar(select(func.count()).select_from(Patch).where(
+            Patch.request_id == request.id, Patch.tests_passed.is_(False))) or 0
+        attempt = failed + 1
+        supported = session.scalars(select(Investigation).where(
+            Investigation.request_id == request.id, Investigation.attempt == attempt,
+            Investigation.status.in_(("supported", "confirmed")))).first()
+        if supported is None:
+            return (f"attempt {attempt} needs a supported hypothesis recorded for this attempt (record_hypothesis "
+                    "with evidence)" + (" that explains why the previous fix failed" if failed else ""))
     if to == State.AWAITING_APPROVAL:
         open_conflicts = session.scalars(
             select(Conflict).where(Conflict.request_id == request.id, Conflict.status == "open")

@@ -281,7 +281,8 @@ class HypothesisArgs(BaseModel):
 
 
 def current_attempt(ctx: ToolContext) -> int:
-    n = ctx.session.scalar(select(func.count()).select_from(Patch).where(Patch.request_id == ctx.request.id))
+    n = ctx.session.scalar(select(func.count()).select_from(Patch).where(Patch.request_id == ctx.request.id,
+                                                                         Patch.tests_passed.is_(False)))
     return int(n or 0) + 1
 
 
