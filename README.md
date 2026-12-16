@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml/badge.svg)](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml)
 
-https://github.com/user-attachments/assets/6705d2c2-7a66-4800-9264-04c55087a877
+https://github.com/user-attachments/assets/3ec94cb0-7a95-400f-816d-7277734901ed
 
 **Demo video (3:45):** the real app running locally in offline mode. It walks through a vague bug report, the agent's investigation and fix loop, the state machine, the safety checks and the eval results. [Download it](docs/demo/autonomous_product_agent_demo.mp4?raw=true).
 
