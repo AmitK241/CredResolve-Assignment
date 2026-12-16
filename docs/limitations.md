@@ -24,7 +24,6 @@ Plain list of what is not built, what is weak, and what I would do next.
   scripted model responses for scenarios 1 and 3, and a simple keyword-based fallback for any other text. The
   agent loop, tools, state machine and audit log are real. Live model chat is CLI-only (`app.cli chat --mode live`).
 - **Deployment packaging.** Runs locally (uvicorn + Vite). No Dockerfile or hosted deployment.
-- **Demonstration video.** Not recorded yet.
 - **Authentication.** `X-User-Id` header identifies the user; there is no login or token. Fine for a demo,
   not for real use.
 
