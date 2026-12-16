@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml/badge.svg)](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml)
 
-[![Watch the 3:45 demo](docs/demo/poster.jpg)](docs/demo/autonomous_product_agent_demo.mp4?raw=true)
+https://github.com/user-attachments/assets/6705d2c2-7a66-4800-9264-04c55087a877
 
-**Demo video (3:45):** the real app running locally in offline mode. It walks through a vague bug report, the agent's investigation and fix loop, the state machine, the safety checks and the eval results. [Watch it](docs/demo/autonomous_product_agent_demo.mp4?raw=true).
+**Demo video (3:45):** the real app running locally in offline mode. It walks through a vague bug report, the agent's investigation and fix loop, the state machine, the safety checks and the eval results. [Download it](docs/demo/autonomous_product_agent_demo.mp4?raw=true).
 
 An LLM agent for business and operations teams. A user writes a vague request such as *"the collection dashboard
 is showing incorrect numbers"*. The agent asks only the questions that are actually missing, classifies the
