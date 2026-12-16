@@ -2,9 +2,9 @@
 
 [![CI](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml/badge.svg)](https://github.com/AmitK241/CredResolve-Assignment/actions/workflows/ci.yml)
 
-[![Watch the 3:45 demo](docs/demo/poster.jpg)](docs/demo/autonomous_product_agent_demo.mp4)
+[![Watch the 3:45 demo](docs/demo/poster.jpg)](docs/demo/autonomous_product_agent_demo.mp4?raw=true)
 
-**Demo video (3:45):** the real app running locally in offline mode. It walks through a vague bug report, the agent's investigation and fix loop, the state machine, the safety checks and the eval results. [Watch it](docs/demo/autonomous_product_agent_demo.mp4).
+**Demo video (3:45):** the real app running locally in offline mode. It walks through a vague bug report, the agent's investigation and fix loop, the state machine, the safety checks and the eval results. [Watch it](docs/demo/autonomous_product_agent_demo.mp4?raw=true).
 
 An LLM agent for business and operations teams. A user writes a vague request such as *"the collection dashboard
 is showing incorrect numbers"*. The agent asks only the questions that are actually missing, classifies the
@@ -147,7 +147,7 @@ Status is what the code does today, verified by tests; "partial" and "not built"
 **Deliverables:** working application (API, UI, CLI) · source with commit history · architecture docs ·
 sandbox app (`sandbox_app.bundle`) · eval framework and results (`evals/`) · setup instructions (above) ·
 limitations ([docs/limitations.md](docs/limitations.md)) · decision log ([docs/decision_log.md](docs/decision_log.md)) ·
-demonstration video ([docs/demo/](docs/demo/autonomous_product_agent_demo.mp4)).
+demonstration video ([docs/demo/](docs/demo/autonomous_product_agent_demo.mp4?raw=true)).
 
 ## Safety guarantees
 
