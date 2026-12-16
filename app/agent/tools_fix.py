@@ -97,9 +97,11 @@ class RunTestsArgs(BaseModel):
 
 def run_pytest(path) -> tuple[bool, str]:
     """Run the sandbox test suite in a worktree. Returns (passed, output)."""
+    # No bytecode: each attempt must run the source as written, never a stale .pyc of an earlier attempt.
+    env = {**scrubbed_env(), "PYTHONDONTWRITEBYTECODE": "1"}
     try:
         proc = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider"], cwd=path,
-                              capture_output=True, text=True, timeout=TEST_TIMEOUT_S, env=scrubbed_env())
+                              capture_output=True, text=True, timeout=TEST_TIMEOUT_S, env=env)
     except subprocess.TimeoutExpired as exc:
         out = (exc.stdout or "") if isinstance(exc.stdout, str) else ""
         return False, f"{out}\nTIMEOUT: tests did not finish within {TEST_TIMEOUT_S} s"

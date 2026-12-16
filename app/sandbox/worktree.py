@@ -5,6 +5,7 @@ never checked out or written by the agent; it changes only through merge_branch(
 flow (app/workflow/fix.py) calls after an approval row exists.
 """
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -58,6 +59,12 @@ def reset_worktree(path: Path) -> None:
     """Discard uncommitted changes of a failed attempt (inside the worktree only)."""
     git(path, "reset", "--hard", "HEAD")
     git(path, "clean", "-fd")
+    # `clean -fd` keeps ignored files, so bytecode compiled from the failed attempt would survive. Python reuses a
+    # .pyc when the source's size and mtime (whole seconds) match, so a next attempt of the same length written in
+    # the same second would run the old code. Remove it.
+    for cache in path.rglob("__pycache__"):
+        if cache.is_dir() and path.resolve() in cache.resolve().parents:
+            shutil.rmtree(cache, ignore_errors=True)
 
 
 def diff(path: Path) -> str:

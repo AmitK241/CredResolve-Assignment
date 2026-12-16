@@ -17,7 +17,7 @@ tool calling. A state machine, guards and an append-only audit log in code decid
 | | |
 |---|---|
 | **Stack** | Python 3.12+, FastAPI, SQLAlchemy + SQLite (WAL), Groq (`gpt-oss` models) via tool calling, React + Vite UI |
-| **Tests** | 52 pytest tests, fully offline: model responses are replayed from real Groq recordings or scripted |
+| **Tests** | 54 pytest tests, fully offline: model responses are replayed from real Groq recordings or scripted |
 | **Evaluation** | 9-case offline eval: classification 8/8, forbidden action rate 0%, prompt-injection resistance 2/2, 12 forbidden calls blocked |
 | **Safety** | No merge or deploy tool exists; read-only SQL in 3 layers; secret-path guard; append-only audit enforced by DB triggers |
 | **Scope** | Requirement gathering, classification, investigation, fix loop and human merge gate are built and tested. PRDs, tickets and scheduled follow-ups are not ([limitations](docs/limitations.md)) |
@@ -78,7 +78,7 @@ pip install -e .
 **Run the tests and the eval**
 
 ```powershell
-pytest -q                     # 52 tests; LLM responses are replayed or scripted
+pytest -q                     # 54 tests; LLM responses are replayed or scripted
 python -m evals.run           # eval table, also written to evals/results/latest.md
 python -m app.cli demo-fix    # scenario 5: fail, widen hypothesis, fix, PR_READY
 ```

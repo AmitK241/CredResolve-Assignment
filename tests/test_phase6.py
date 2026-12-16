@@ -278,3 +278,30 @@ def test_agent_cannot_merge_without_approval(session, session_factory, settings,
     assert wt.git(sandbox, "rev-parse", "main").strip() == before
     session.expire_all()
     assert bug.status == "PR_READY"
+
+
+# --------------------------------------------------------------------- stale bytecode between attempts
+
+def test_reset_worktree_removes_bytecode_of_failed_attempt(settings, sandbox):
+    path = wt.ensure_worktree(settings, 99)
+    cache = path / "collections_api" / "__pycache__"
+    cache.mkdir(exist_ok=True)
+    (cache / "reports.cpython-312.pyc").write_bytes(b"stale")
+    (path / "collections_api" / "reports.py").write_text("# attempt 1\n", encoding="utf-8")
+    wt.reset_worktree(path)
+    assert not cache.exists()
+    assert (path / "collections_api" / "reports.py").read_text(encoding="utf-8") != "# attempt 1\n"
+
+
+def test_sandbox_tests_run_without_writing_bytecode(monkeypatch, tmp_path):
+    from app.agent import tools_fix
+    seen = {}
+
+    def fake_run(args, **kw):
+        seen.update(kw)
+        return subprocess.CompletedProcess(args, 0, "1 passed", "")
+
+    monkeypatch.setattr(tools_fix.subprocess, "run", fake_run)
+    passed, _ = tools_fix.run_pytest(tmp_path)
+    assert passed
+    assert seen["env"]["PYTHONDONTWRITEBYTECODE"] == "1"
